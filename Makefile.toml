@@ -1,0 +1,14 @@
+# Serena MCP を起動する
+# ポート番号を変更する場合は、環境変数 SERENA_PORT を設定してください
+# 例: SERENA_PORT=9123 cargo make run-serena
+[tasks.run-serena]
+description = "Run Serena MCP server for Claude Code"
+script_runner = "@shell"
+script = '''
+uvx --from git+https://github.com/oraios/serena \
+    serena start-mcp-server \
+    --transport streamable-http \
+    --port "${SERENA_PORT:-9121}" \
+    --context ide-assistant \
+    --project "${CARGO_MAKE_WORKING_DIRECTORY}"
+'''
