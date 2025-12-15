@@ -26,7 +26,7 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 
 ### アーキテクチャ
 
-- **MCPサーバー**: ポート8080でHTTPサーバーとして起動
+- **MCPサーバー**: ポート9000でHTTPサーバーとして起動
 - **通信方式**: SSE (Server-Sent Events)
 - **サービス**: フォアグラウンドサービスとして常駐
 
@@ -95,7 +95,7 @@ MIMI_CLIENT_SECRET=your_client_secret
 ### アプリの起動
 
 1. THINKLET端末にアプリをインストール
-2. アプリを起動すると、自動的にMCPサーバーがポート8080で起動します
+2. アプリを起動すると、自動的にMCPサーバーがポート9000で起動します
 3. 通知バーに「MCP Server」の通知が表示されます
 
 ### MCPクライアントからの接続
@@ -103,7 +103,7 @@ MIMI_CLIENT_SECRET=your_client_secret
 MCPサーバーは以下のエンドポイントで接続できます：
 
 ```txt
-http://<THINKLET端末のIPアドレス>:8080/sse
+http://<THINKLET端末のIPアドレス>:9000/sse
 ```
 
 #### Claude Codeでの接続設定
@@ -114,7 +114,7 @@ http://<THINKLET端末のIPアドレス>:8080/sse
 {
   "mcpServers": {
     "thinklet-actuator-mcp": {
-      "url": "http://<THINKLET端末のIPアドレス>:8080/sse"
+      "url": "http://<THINKLET端末のIPアドレス>:9000/sse"
     }
   }
 }
