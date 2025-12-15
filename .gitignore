@@ -11,7 +11,9 @@
 local.properties
 Makefile.toml
 CLAUDE.md
-.claude
+.claude/*
+!.claude/commands/
+.claude/commands/gen-commit-msg.md
 .mcp.json
 .node-version
 .serena
