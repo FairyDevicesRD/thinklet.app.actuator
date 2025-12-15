@@ -46,6 +46,7 @@ class McpServerService : LifecycleService() {
     companion object {
         private const val TAG = "McpServerService"
         private const val ACTION_STOP = "ai.fd.thinklet.app.actuator.ACTION_STOP"
+        private const val SERVER_PORT = 9000  // MCPサーバーのポート番号
     }
 
     override fun onCreate() {
@@ -87,7 +88,7 @@ class McpServerService : LifecycleService() {
         // 通知を作成
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("MCP Server")
-            .setContentText("サーバーがポート8080で実行中です。")
+            .setContentText("サーバーがポート${SERVER_PORT}で実行中です。")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .addAction(R.drawable.ic_launcher_foreground, "停止", stopPendingIntent)
             .setOngoing(true)
@@ -112,8 +113,8 @@ class McpServerService : LifecycleService() {
         // Ktorサーバーを非同期で起動
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d(TAG, "Creating embedded server on 0.0.0.0:8080")
-                serverEngine = embeddedServer(ServerCIO, port = 8080, host = "0.0.0.0") {
+                Log.d(TAG, "Creating embedded server on 0.0.0.0:${SERVER_PORT}")
+                serverEngine = embeddedServer(ServerCIO, port = SERVER_PORT, host = "0.0.0.0") {
                     install(SSE)
                     Log.d(TAG, "SSE plugin installed")
 
@@ -307,7 +308,7 @@ class McpServerService : LifecycleService() {
                     }
                     Log.i(TAG, "Starting Ktor server...")
                 }.start(wait = true)
-                Log.i(TAG, "MCP Server started successfully on port 8080")
+                Log.i(TAG, "MCP Server started successfully on port ${SERVER_PORT}")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start MCP server", e)
             }
