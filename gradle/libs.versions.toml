@@ -11,6 +11,7 @@ composeBom = "2024.09.00"
 mcpKotlinSdk = "0.8.1"
 ktor = "3.3.3"
 kotlinxSerialization = "1.8.0"
+mimiClient = "0.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -33,7 +34,12 @@ ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref =
 ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
 ktor-server-sse = { group = "io.ktor", name = "ktor-server-sse", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-cio = { group = "io.ktor", name = "ktor-client-cio", version.ref = "ktor" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+mimi-client-engine-ktor = { group = "ai.fd.mimi.client", name = "engine-ktor", version.ref = "mimiClient" }
+mimi-client-service-token = { group = "ai.fd.mimi.client", name = "service-token", version.ref = "mimiClient" }
+mimi-client-service-nict-tts = { group = "ai.fd.mimi.client", name = "service-nict-tts", version.ref = "mimiClient" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

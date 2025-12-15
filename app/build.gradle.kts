@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        load(rootProject.file("local.properties").inputStream())
+    }
 }
 
 android {
@@ -17,6 +26,23 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Mimi API認証情報をBuildConfigに追加
+        buildConfigField(
+            "String",
+            "MIMI_APPLICATION_ID",
+            "\"${localProperties.getProperty("MIMI_APPLICATION_ID", "")}\""
+        )
+        buildConfigField(
+            "String",
+            "MIMI_CLIENT_ID",
+            "\"${localProperties.getProperty("MIMI_CLIENT_ID", "")}\""
+        )
+        buildConfigField(
+            "String",
+            "MIMI_CLIENT_SECRET",
+            "\"${localProperties.getProperty("MIMI_CLIENT_SECRET", "")}\""
+        )
     }
 
     buildTypes {
@@ -37,6 +63,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -64,8 +91,15 @@ dependencies {
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.sse)
     implementation(libs.ktor.serialization.kotlinx.json)
+    // Ktor Client (mimi APIクライアント用)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
     // THINKLET向けのSDKを追加
     implementation(thinkletLibs.sdk.audio)
+    // Mimi Client Kotlin SDK
+    implementation(libs.mimi.client.engine.ktor)
+    implementation(libs.mimi.client.service.token)
+    implementation(libs.mimi.client.service.nict.tts)
 }

@@ -1,6 +1,6 @@
 # THINKLET Actuator
 
-ActuatorはAndroid上でMCPサーバーを実行するアプリケーションです。THINKLET端末のハードウェア機能（音量制御など）や他のTHINKLETアプリの起動機能をMCPツールとして外部に公開します。
+THINKLET ActuatorはAndroid上でMCPサーバーを実行するアプリケーションです。THINKLET端末のハードウェア機能（音量制御など）、音声合成（TTS）、他のTHINKLETアプリの起動機能をMCPツールとして外部に公開します。
 
 ## 概要
 
@@ -22,6 +22,7 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 | `volume_up` | THINKLETの音量を1段階上げます | なし |
 | `volume_down` | THINKLETの音量を1段階下げます | なし |
 | `launch_proximity_checker` | 近接センサーチェッカーアプリを起動します | なし |
+| `speak_text` | 指定されたテキストを音声で読み上げます | `text` (string, 必須): 読み上げるテキスト |
 
 ### アーキテクチャ
 
@@ -35,6 +36,11 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 
 - **MCP Kotlin SDK** (`io.modelcontextprotocol:kotlin-sdk:0.8.1`): MCPサーバー実装
 - **Ktor Server** (CIO, SSE): HTTPサーバーとServer-Sent Events
+- **Ktor Client** (CIO): mimi API通信用HTTPクライアント
+- **Mimi Client Kotlin SDK** (`ai.fd.mimi.client:0.0.1`): 音声合成API
+  - `engine-ktor`: Ktorベースのネットワークエンジン
+  - `service-token`: アクセストークン管理
+  - `service-nict-tts`: NICT TTS (Text-to-Speech) サービス
 - **THINKLET SDK** (`ai.fd.thinklet:sdk-audio:0.1.6`): 音量制御機能
 - **Jetpack Compose**: UI構築
 - **AndroidX Lifecycle**: ライフサイクル管理
@@ -51,6 +57,18 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 - Android Studio Ladybug以降
 - JDK 17以降
 - Android SDK 36
+- Mimi API認証情報（TTS機能を使用する場合）
+
+### 認証情報の設定
+
+TTS機能を使用するには、`local.properties`にMimi APIの認証情報を追加してください：
+
+```properties
+# Mimi API認証情報
+MIMI_APPLICATION_ID=your_application_id
+MIMI_CLIENT_ID=your_client_id
+MIMI_CLIENT_SECRET=your_client_secret
+```
 
 ### ビルド方法
 
@@ -84,7 +102,7 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 
 MCPサーバーは以下のエンドポイントで接続できます：
 
-```
+```txt
 http://<THINKLET端末のIPアドレス>:8080/sse
 ```
 
@@ -114,13 +132,16 @@ http://<THINKLET端末のIPアドレス>:8080/sse
 
 > thinklet-actuator-mcpで近接センサーチェッカーアプリを起動して
 近接センサーチェッカーアプリを起動しました
+
+> thinklet-actuator-mcpで「こんにちは、世界」と発話させて
+テキストを読み上げました: こんにちは、世界
 ```
 
 ## 開発情報
 
 ### プロジェクト構造
 
-```
+```txt
 app/src/main/java/ai/fd/thinklet/app/actuator/
 ├── MainActivity.kt           # アプリのエントリーポイント
 ├── McpServerService.kt       # MCPサーバーサービス
@@ -141,9 +162,14 @@ app/src/main/java/ai/fd/thinklet/app/actuator/
 #### McpServerService
 
 - MCPサーバーを実行するフォアグラウンドサービス
-- Ktor CIOエンジンでHTTPサーバーを起動
+- Ktor Server CIOエンジンでHTTPサーバーを起動
 - SSEエンドポイントを提供してMCPクライアントと通信
 - THINKLET SDK (`VolumeControl`) を使用した音量制御
+- Mimi Client Kotlin SDK を使用した音声合成（TTS）
+  - Ktor Client CIOエンジンでmimi APIと通信
+  - `MimiTokenService`でアクセストークンを管理
+  - `MimiNictTtsService`でテキストを音声データに変換
+  - `AudioTrack`でPCM音声データを再生（16kHz, 16bit, Mono）
 - Intentを使用した他のTHINKLETアプリの起動機能
 
 ### パーミッション

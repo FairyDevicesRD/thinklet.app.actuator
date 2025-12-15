@@ -1,17 +1,28 @@
 package ai.fd.thinklet.app.actuator
 
+import ai.fd.mimi.client.engine.MimiNetworkEngine
+import ai.fd.mimi.client.engine.ktor.Ktor
+import ai.fd.mimi.client.service.nict.tts.MimiNictTtsService
+import ai.fd.mimi.client.service.token.MimiTokenScopes
+import ai.fd.mimi.client.service.token.MimiTokenService
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO as ClientCIO
 import ai.fd.thinklet.sdk.audio.VolumeControl
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
 import io.ktor.server.application.*
-import io.ktor.server.cio.*
+import io.ktor.server.cio.CIO as ServerCIO
 import io.ktor.server.engine.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
@@ -20,10 +31,14 @@ import io.modelcontextprotocol.kotlin.sdk.types.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 class McpServerService : LifecycleService() {
     private var serverEngine: EmbeddedServer<*, *>? = null
     private lateinit var volumeCtrl: VolumeControl
+    private var ttsService: MimiNictTtsService? = null
 
     // 通知チャンネルID
     private val CHANNEL_ID = "McpServerServiceChannel"
@@ -42,9 +57,13 @@ class McpServerService : LifecycleService() {
         Log.d(TAG, "Initializing VolumeControl")
         volumeCtrl = VolumeControl(this, lifecycle)
         volumeCtrl.enable()
+
+        // TTSサービスを初期化
+        initializeTtsService()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
         Log.i(TAG, "onStartCommand() called, action = ${intent?.action}")
 
         // 停止アクションの処理
@@ -94,7 +113,7 @@ class McpServerService : LifecycleService() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Log.d(TAG, "Creating embedded server on 0.0.0.0:8080")
-                serverEngine = embeddedServer(CIO, port = 8080, host = "0.0.0.0") {
+                serverEngine = embeddedServer(ServerCIO, port = 8080, host = "0.0.0.0") {
                     install(SSE)
                     Log.d(TAG, "SSE plugin installed")
 
@@ -162,7 +181,8 @@ class McpServerService : LifecycleService() {
                                         val packageName = "ai.fd.thinklet.app.proximitychecker"
 
                                         // アプリのランチャーIntentを取得
-                                        val intent = packageManager.getLaunchIntentForPackage(packageName)
+                                        val intent =
+                                            packageManager.getLaunchIntentForPackage(packageName)
 
                                         if (intent != null) {
                                             // Intentフラグを設定
@@ -171,20 +191,30 @@ class McpServerService : LifecycleService() {
 
                                             // アプリを起動
                                             applicationContext.startActivity(intent)
-                                            Log.d(TAG, "launch_proximity_checker: App launched successfully")
+                                            Log.d(
+                                                TAG,
+                                                "launch_proximity_checker: App launched successfully"
+                                            )
 
                                             CallToolResult(
                                                 content = listOf(TextContent("近接センサーチェッカーアプリを起動しました"))
                                             )
                                         } else {
-                                            Log.w(TAG, "launch_proximity_checker: App not found or not launchable")
+                                            Log.w(
+                                                TAG,
+                                                "launch_proximity_checker: App not found or not launchable"
+                                            )
                                             CallToolResult(
                                                 content = listOf(TextContent("エラー: アプリが見つからないか起動できません")),
                                                 isError = true
                                             )
                                         }
                                     } catch (e: Exception) {
-                                        Log.e(TAG, "launch_proximity_checker: Failed to launch app", e)
+                                        Log.e(
+                                            TAG,
+                                            "launch_proximity_checker: Failed to launch app",
+                                            e
+                                        )
                                         CallToolResult(
                                             content = listOf(TextContent("エラー: アプリの起動に失敗しました - ${e.message}")),
                                             isError = true
@@ -192,7 +222,86 @@ class McpServerService : LifecycleService() {
                                     }
                                 }
                                 Log.d(TAG, "Tool registered: launch_proximity_checker")
-                                Log.i(TAG, "All tools registered (3 tools)")
+
+                                // speak_textツールを登録
+                                Log.d(TAG, "Registering tool: speak_text")
+                                addTool(
+                                    name = "speak_text",
+                                    description = "指定されたテキストを音声で読み上げます。パラメータ: text (string)",
+                                    inputSchema = ToolSchema(
+                                        properties = buildJsonObject {
+                                            put(
+                                                "text",
+                                                buildJsonObject {
+                                                    put("type", "string")
+                                                    put("description", "読み上げるテキスト")
+                                                }
+                                            )
+                                        },
+                                        required = listOf("text")
+                                    )
+                                ) { request ->
+                                    Log.i(TAG, "speak_text tool called")
+
+                                    val text =
+                                        request.arguments?.get("text")?.jsonPrimitive?.content
+
+                                    if (text.isNullOrEmpty()) {
+                                        Log.w(TAG, "speak_text: Text is null or empty")
+                                        return@addTool CallToolResult(
+                                            content = listOf(TextContent("エラー: テキストが指定されていません")),
+                                            isError = true
+                                        )
+                                    }
+
+                                    if (ttsService == null) {
+                                        Log.w(TAG, "speak_text: TTS service not initialized")
+                                        return@addTool CallToolResult(
+                                            content = listOf(TextContent("エラー: TTSサービスが初期化されていません")),
+                                            isError = true
+                                        )
+                                    }
+
+                                    try {
+                                        Log.d(TAG, "speak_text: Requesting TTS for text: $text")
+                                        val result = ttsService!!.requestTts(text)
+                                        val audioBinary = result.getOrNull()?.audioBinary
+
+                                        if (audioBinary != null) {
+                                            Log.d(
+                                                TAG,
+                                                "speak_text: TTS data received, playing audio"
+                                            )
+                                            playAudio(audioBinary)
+                                            CallToolResult(
+                                                content = listOf(TextContent("テキストを読み上げました: $text"))
+                                            )
+                                        } else {
+                                            Log.e(
+                                                TAG,
+                                                "speak_text: Failed to get audio data: ${result.exceptionOrNull()}"
+                                            )
+                                            CallToolResult(
+                                                content = listOf(
+                                                    TextContent(
+                                                        "エラー: 音声データの取得に失敗しました - ${
+                                                            result.exceptionOrNull()?.message
+                                                        }"
+                                                    )
+                                                ),
+                                                isError = true
+                                            )
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "speak_text: Exception occurred", e)
+                                        CallToolResult(
+                                            content = listOf(TextContent("エラー: ${e.message}")),
+                                            isError = true
+                                        )
+                                    }
+                                }
+                                Log.d(TAG, "Tool registered: speak_text")
+                                Log.i(TAG, "All tools registered (4 tools)")
                             }
                         }
                     }
@@ -218,6 +327,70 @@ class McpServerService : LifecycleService() {
         }
     }
 
+    // TTSサービスを初期化するメソッド
+    private fun initializeTtsService() {
+        lifecycleScope.launch {
+            try {
+                Log.d(TAG, "Initializing TTS service")
+
+                // 1. HttpClientとKtorネットワークエンジンを作成
+                val httpClient = HttpClient(ClientCIO) {}
+                val engineFactory = MimiNetworkEngine.Ktor(httpClient)
+
+                // 2. トークンサービスを作成してアクセストークンを取得
+                val tokenService = MimiTokenService(engineFactory)
+                val tokenResult = tokenService.issueClientAccessToken(
+                    applicationId = BuildConfig.MIMI_APPLICATION_ID,
+                    clientId = BuildConfig.MIMI_CLIENT_ID,
+                    clientSecret = BuildConfig.MIMI_CLIENT_SECRET,
+                    scopes = setOf(MimiTokenScopes.Tts)
+                )
+
+                val token = tokenResult.getOrNull()?.accessToken
+                if (token != null) {
+                    // 3. TTSサービスを初期化
+                    ttsService = MimiNictTtsService(engineFactory, token)
+                    Log.i(TAG, "TTS service initialized successfully")
+                } else {
+                    Log.e(TAG, "Failed to get access token: ${tokenResult.exceptionOrNull()}")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize TTS service", e)
+            }
+        }
+    }
+
+    // 音声を再生するメソッド
+    private suspend fun playAudio(data: ByteArray) {
+        try {
+            Log.d(TAG, "Playing audio data (${data.size} bytes)")
+
+            val audioTrack = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(16000)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(data.size)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+
+            audioTrack.write(data, 0, data.size)
+            audioTrack.play()
+            Log.d(TAG, "Audio playback started")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to play audio", e)
+            throw e
+        }
+    }
 
     override fun onDestroy() {
         Log.i(TAG, "onDestroy() called, stopping MCP server")
