@@ -142,7 +142,7 @@ find . -type f -name "MainActivity.kt"
 ### テキスト検索
 ```bash
 grep -r "McpServerService" app/src
-grep -rn "set_volume" app/src  # 行番号付き
+grep -rn "volume_up\|volume_down" app/src  # 行番号付き
 ```
 
 ### ディレクトリ一覧
