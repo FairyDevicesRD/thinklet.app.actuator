@@ -1,6 +1,6 @@
 # THINKLET Actuator
 
-ActuatorはAndroid上でMCPサーバーを実行するアプリケーションです。THINKLET端末のハードウェア機能（音量制御など）をMCPツールとして外部に公開します。
+ActuatorはAndroid上でMCPサーバーを実行するアプリケーションです。THINKLET端末のハードウェア機能（音量制御など）や他のTHINKLETアプリの起動機能をMCPツールとして外部に公開します。
 
 ## 概要
 
@@ -21,6 +21,7 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 |---------|------|-----------|
 | `volume_up` | THINKLETの音量を1段階上げます | なし |
 | `volume_down` | THINKLETの音量を1段階下げます | なし |
+| `launch_proximity_checker` | 近接センサーチェッカーアプリを起動します | なし |
 
 ### アーキテクチャ
 
@@ -110,6 +111,9 @@ http://<THINKLET端末のIPアドレス>:8080/sse
 
 > thinklet-actuator-mcpで音量を下げて
 音量を1段階下げました
+
+> thinklet-actuator-mcpで近接センサーチェッカーアプリを起動して
+近接センサーチェッカーアプリを起動しました
 ```
 
 ## 開発情報
@@ -140,6 +144,7 @@ app/src/main/java/ai/fd/thinklet/app/actuator/
 - Ktor CIOエンジンでHTTPサーバーを起動
 - SSEエンドポイントを提供してMCPクライアントと通信
 - THINKLET SDK (`VolumeControl`) を使用した音量制御
+- Intentを使用した他のTHINKLETアプリの起動機能
 
 ### パーミッション
 
