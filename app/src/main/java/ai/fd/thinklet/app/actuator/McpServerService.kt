@@ -20,12 +20,10 @@ import io.modelcontextprotocol.kotlin.sdk.types.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.*
 
 class McpServerService : LifecycleService() {
     private var serverEngine: EmbeddedServer<*, *>? = null
     private lateinit var volumeCtrl: VolumeControl
-    private var currentVolumeLevel = 0 // 0-3を追跡
 
     // 通知チャンネルID
     private val CHANNEL_ID = "McpServerServiceChannel"
@@ -149,7 +147,52 @@ class McpServerService : LifecycleService() {
                                     )
                                 }
                                 Log.d(TAG, "Tool registered: volume_down")
-                                Log.i(TAG, "All tools registered (2 tools)")
+
+                                // launch_proximity_checkerツールを登録
+                                Log.d(TAG, "Registering tool: launch_proximity_checker")
+                                addTool(
+                                    name = "launch_proximity_checker",
+                                    description = "近接センサーチェッカーアプリを起動します",
+                                ) { _ ->
+                                    Log.i(TAG, "launch_proximity_checker tool called")
+
+                                    try {
+                                        // パッケージマネージャーでアプリの起動Intentを取得
+                                        val packageManager = applicationContext.packageManager
+                                        val packageName = "ai.fd.thinklet.app.proximitychecker"
+
+                                        // アプリのランチャーIntentを取得
+                                        val intent = packageManager.getLaunchIntentForPackage(packageName)
+
+                                        if (intent != null) {
+                                            // Intentフラグを設定
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+                                            // アプリを起動
+                                            applicationContext.startActivity(intent)
+                                            Log.d(TAG, "launch_proximity_checker: App launched successfully")
+
+                                            CallToolResult(
+                                                content = listOf(TextContent("近接センサーチェッカーアプリを起動しました"))
+                                            )
+                                        } else {
+                                            Log.w(TAG, "launch_proximity_checker: App not found or not launchable")
+                                            CallToolResult(
+                                                content = listOf(TextContent("エラー: アプリが見つからないか起動できません")),
+                                                isError = true
+                                            )
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "launch_proximity_checker: Failed to launch app", e)
+                                        CallToolResult(
+                                            content = listOf(TextContent("エラー: アプリの起動に失敗しました - ${e.message}")),
+                                            isError = true
+                                        )
+                                    }
+                                }
+                                Log.d(TAG, "Tool registered: launch_proximity_checker")
+                                Log.i(TAG, "All tools registered (3 tools)")
                             }
                         }
                     }
