@@ -9,4 +9,9 @@
 .cxx
 .kotlin
 local.properties
+Makefile.toml
+CLAUDE.md
+.claude
 .mcp.json
+.node-version
+.serena
