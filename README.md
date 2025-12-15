@@ -26,6 +26,17 @@ THINKLET Actuatorは以下のMCPツールを提供します：
 
 ### アーキテクチャ
 
+本プロジェクトは**MVVMレイヤードアーキテクチャ**を採用し、Hiltによる依存性注入を使用しています。
+
+#### レイヤー構成
+
+- **UI層** (`ui/`): Jetpack ComposeベースのUI、ViewModel、UIステート
+- **Domain層** (`domain/`): ビジネスロジック（UseCase）とデータアクセスインターフェース（Repository）
+- **Data層** (`data/`): Repository実装、MCPサーバー管理、フォアグラウンドサービス
+- **DI層** (`di/`): Hiltモジュールによる依存性注入設定
+
+#### 通信・実行環境
+
 - **MCPサーバー**: ポート9000でHTTPサーバーとして起動
 - **通信方式**: SSE (Server-Sent Events)
 - **サービス**: フォアグラウンドサービスとして常駐
@@ -42,13 +53,16 @@ THINKLET Actuatorは以下のMCPツールを提供します：
   - `service-token`: アクセストークン管理
   - `service-nict-tts`: NICT TTS (Text-to-Speech) サービス
 - **THINKLET SDK** (`ai.fd.thinklet:sdk-audio:0.1.6`): 音量制御機能
+- **Hilt** (`com.google.dagger:hilt-android:2.56.2`): 依存性注入
 - **Jetpack Compose**: UI構築
-- **AndroidX Lifecycle**: ライフサイクル管理
+- **AndroidX Lifecycle**: ライフサイクル管理（`lifecycle-service`, `lifecycle-process`含む）
 
 ### ビルドツール
 
 - Gradle with Kotlin DSL
-- Android Gradle Plugin 8.8.0
+- Android Gradle Plugin 8.13.2
+- Kotlin 2.2.0
+- KSP (Kotlin Symbol Processing) 2.2.0-2.0.2
 
 ## セットアップ
 
@@ -185,34 +199,106 @@ Mimi NICT TTSを使用してテキストを音声で読み上げます。
 
 ```txt
 app/src/main/java/ai/fd/thinklet/app/actuator/
-├── MainActivity.kt           # アプリのエントリーポイント
-├── McpServerService.kt       # MCPサーバーサービス
-└── ui/theme/                 # Composeテーマ
-    ├── Color.kt
-    ├── Theme.kt
-    └── Type.kt
+├── ActuatorApplication.kt              # Hilt Application
+├── MainActivity.kt                     # アプリのエントリーポイント
+├── ui/                                 # UI層
+│   ├── MainViewModel.kt               # HiltViewModel
+│   ├── MainUiState.kt                 # UIステート
+│   └── theme/                         # Composeテーマ
+│       ├── Color.kt
+│       ├── Theme.kt
+│       └── Type.kt
+├── domain/                             # ドメイン層
+│   ├── usecase/                       # ビジネスロジック
+│   │   ├── volume/
+│   │   │   ├── VolumeUpUseCase.kt
+│   │   │   └── VolumeDownUseCase.kt
+│   │   ├── tts/
+│   │   │   └── SpeakTextUseCase.kt
+│   │   └── app/
+│   │       └── LaunchAppUseCase.kt
+│   └── repository/                    # データアクセスインターフェース
+│       ├── VolumeRepository.kt
+│       ├── TtsRepository.kt
+│       └── AppLauncherRepository.kt
+├── data/                               # データ層
+│   ├── repository/                    # Repository実装
+│   │   ├── VolumeRepositoryImpl.kt
+│   │   ├── TtsRepositoryImpl.kt
+│   │   └── AppLauncherRepositoryImpl.kt
+│   ├── mcp/
+│   │   └── McpServerManager.kt        # MCPサーバー管理
+│   └── service/
+│       └── McpServerService.kt        # フォアグラウンドサービス
+└── di/                                 # 依存性注入
+    ├── NetworkModule.kt               # Network関連提供
+    ├── RepositoryModule.kt            # Repository提供
+    └── McpModule.kt                   # MCP関連提供
 ```
 
 ### 主要コンポーネント
 
-#### MainActivity
+#### UI層
 
-- アプリのエントリーポイント
+**MainActivity**
+- `@AndroidEntryPoint`でHilt統合
 - `McpServerService`をフォアグラウンドサービスとして起動
 - Jetpack Composeを使用したシンプルなUI
 
-#### McpServerService
+**MainViewModel**
+- `@HiltViewModel`でHilt統合
+- `StateFlow<MainUiState>`でUIステートを管理
+- IPアドレスとポート情報を提供
 
-- MCPサーバーを実行するフォアグラウンドサービス
-- Ktor Server CIOエンジンでHTTPサーバーを起動
-- SSEエンドポイントを提供してMCPクライアントと通信
-- THINKLET SDK (`VolumeControl`) を使用した音量制御
-- Mimi Client Kotlin SDK を使用した音声合成（TTS）
+#### Domain層
+
+**Repository インターフェース**
+- `VolumeRepository`: 音量制御の抽象化
+- `TtsRepository`: TTS機能の抽象化
+- `AppLauncherRepository`: アプリ起動の抽象化
+
+**UseCase**
+- `VolumeUpUseCase` / `VolumeDownUseCase`: 音量制御ビジネスロジック
+- `SpeakTextUseCase`: TTS実行ビジネスロジック（初期化チェック、入力検証含む）
+- `LaunchAppUseCase`: アプリ起動ビジネスロジック
+
+#### Data層
+
+**Repository実装**
+- `VolumeRepositoryImpl`: THINKLET SDK (`VolumeControl`) を使用した音量制御
+  - `ProcessLifecycleOwner`でライフサイクル管理
+- `TtsRepositoryImpl`: Mimi Client Kotlin SDK を使用した音声合成
   - Ktor Client CIOエンジンでmimi APIと通信
   - `MimiTokenService`でアクセストークンを管理
   - `MimiNictTtsService`でテキストを音声データに変換
   - `AudioTrack`でPCM音声データを再生（16kHz, 16bit, Mono）
-- Intentを使用した他のTHINKLETアプリの起動機能
+- `AppLauncherRepositoryImpl`: Intentを使用した他のTHINKLETアプリの起動
+
+**McpServerManager**
+- MCPサーバーの起動・停止を管理
+- Ktor Server CIOエンジンでHTTPサーバーを起動（ポート9000）
+- SSEエンドポイントを提供してMCPクライアントと通信
+- 4つのMCPツール（`volume_up`, `volume_down`, `speak_text`, `launch_proximity_checker`）を登録
+- 各ツールはUseCaseを呼び出して処理を実行
+
+**McpServerService**
+- フォアグラウンドサービスとして実行
+- `@AndroidEntryPoint`でHilt統合
+- `McpServerManager`と`TtsRepository`をDI
+- サービス起動時にTTSを初期化し、MCPサーバーを起動
+- 通知を表示してフォアグラウンド状態を維持
+
+#### DI層
+
+**NetworkModule**
+- `HttpClient(CIO)`: Ktor HTTPクライアント提供
+- `MimiNetworkEngine.Factory`: Mimi SDK用ネットワークエンジン提供
+
+**RepositoryModule**
+- 各Repository実装を`@Singleton`スコープで提供
+
+**McpModule**
+- `McpServerManager`をUseCaseと共に提供
 
 ### パーミッション
 
