@@ -14,7 +14,8 @@ class ActuatorConfigParserTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    private val validToken = "0123456789abcdef0123456789abcdef"
+    // 実際のトークンではない、明らかなダミー(gitleaks に、秘密と誤検出されにくい、低いエントロピーの値)
+    private val validToken = "test-token-for-unit-tests-only"
 
     private fun loaded(text: String): ConfigLoadResult.Loaded {
         val result = ActuatorConfigParser.parse(text)
@@ -153,9 +154,9 @@ class ActuatorConfigParserTest {
 
     @Test
     fun `空白や制御文字を含むトークンは不正として扱う`() {
-        invalid("""{"authToken": "0123456789 abcdef0123"}""")
-        invalid("""{"authToken": "0123456789abcdef0123\n"}""")
-        invalid("""{"authToken": "0123456789abcdef0123\t"}""")
+        invalid("""{"authToken": "test-token with-space-in-it"}""")
+        invalid("""{"authToken": "test-token-for-unit-tests\n"}""")
+        invalid("""{"authToken": "test-token-for-unit-tests\t"}""")
         invalid("""{"authToken": "あいうえおかきくけこさしすせそたち"}""")
     }
 

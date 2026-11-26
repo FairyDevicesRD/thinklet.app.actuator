@@ -52,7 +52,8 @@ class McpHttpModuleTest {
         )
     }
 
-    private val token = "0123456789abcdef0123456789abcdef"
+    // 実際のトークンではない、明らかなダミー
+    private val token = "test-token-for-unit-tests-only"
 
     private fun withMcp(
         fixture: Fixture,

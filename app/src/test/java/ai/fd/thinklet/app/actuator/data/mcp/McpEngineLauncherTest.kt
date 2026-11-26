@@ -112,7 +112,8 @@ class McpEngineLauncherTest {
             scope = scope,
             port = port,
             host = "127.0.0.1",
-            access = McpAccessConfig(authToken = "0123456789abcdef0123456789abcdef"),
+            // 実際のトークンではない、明らかなダミー
+            access = McpAccessConfig(authToken = "test-token-for-unit-tests-only"),
             serverFactory = ::createServer,
             onBackgroundError = { backgroundErrors += it }
         )
