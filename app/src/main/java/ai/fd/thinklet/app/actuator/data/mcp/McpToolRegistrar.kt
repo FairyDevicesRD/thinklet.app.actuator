@@ -17,20 +17,27 @@ import kotlinx.serialization.json.put
 
 /**
  * MCPサーバーのログ出力先
+ *
  * Android の Log に直接依存しないようにして、JVM の単体テストができるようにする。
  */
 internal interface McpLogger {
     fun d(message: String)
+
     fun i(message: String)
+
     fun w(message: String)
+
     fun e(message: String, throwable: Throwable? = null)
 }
 
 /** 何も出力しないログ(テスト用) */
 internal object NoopMcpLogger : McpLogger {
     override fun d(message: String) = Unit
+
     override fun i(message: String) = Unit
+
     override fun w(message: String) = Unit
+
     override fun e(message: String, throwable: Throwable?) = Unit
 }
 
@@ -40,8 +47,7 @@ internal const val PROXIMITY_CHECKER_PACKAGE = "ai.fd.thinklet.app.proximitychec
 /**
  * Actuator のツールを登録した MCP サーバーを作る
  *
- * 各ツールは UseCase を呼び出すだけで、ビジネスロジックは持たない。
- * ステートレスな通信なので、サーバーからの通知は使わない(listChanged = false)。
+ * 各ツールは UseCase を呼び出すだけで、ビジネスロジックは持たない。ステートレスな通信なので、サーバーからの通知は使わない(listChanged = false)。
  */
 internal fun createActuatorMcpServer(
     volumeUp: VolumeUpUseCase,
@@ -49,21 +55,19 @@ internal fun createActuatorMcpServer(
     speakText: SpeakTextUseCase,
     launchApp: LaunchAppUseCase,
     serverVersion: String,
-    logger: McpLogger
+    logger: McpLogger,
 ): Server {
-    val server = Server(
-        serverInfo = Implementation("THINKLET Actuator", serverVersion),
-        options = ServerOptions(
-            capabilities = ServerCapabilities(
-                tools = ServerCapabilities.Tools(listChanged = false)
-            )
+    val server =
+        Server(
+            serverInfo = Implementation("THINKLET Actuator", serverVersion),
+            options =
+                ServerOptions(
+                    capabilities =
+                        ServerCapabilities(tools = ServerCapabilities.Tools(listChanged = false))
+                ),
         )
-    )
 
-    server.addTool(
-        name = "volume_up",
-        description = "THINKLETの音量を1段階上げます"
-    ) { _ ->
+    server.addTool(name = "volume_up", description = "THINKLETの音量を1段階上げます") { _ ->
         logger.i("volume_up tool called")
         volumeUp()
             .fold(
@@ -74,14 +78,11 @@ internal fun createActuatorMcpServer(
                 onFailure = { e ->
                     logger.e("volume_up: Failed", e)
                     errorResult(e)
-                }
+                },
             )
     }
 
-    server.addTool(
-        name = "volume_down",
-        description = "THINKLETの音量を1段階下げます"
-    ) { _ ->
+    server.addTool(name = "volume_down", description = "THINKLETの音量を1段階下げます") { _ ->
         logger.i("volume_down tool called")
         volumeDown()
             .fold(
@@ -89,29 +90,34 @@ internal fun createActuatorMcpServer(
                 onFailure = { e ->
                     logger.e("volume_down: Failed", e)
                     errorResult(e)
-                }
+                },
             )
     }
 
     server.addTool(
         name = "speak_text",
-        description = "指定されたテキストを音声で読み上げます(読み上げが終わるまで応答しません。" +
-            "${SpeakTextUseCase.MAX_TEXT_LENGTH}文字まで)。パラメータ: text (string)",
-        inputSchema = ToolSchema(
-            properties = buildJsonObject {
-                put("text", buildJsonObject {
-                    put("type", "string")
-                    put("description", "読み上げるテキスト")
-                })
-            },
-            required = listOf("text")
-        )
+        description =
+            "指定されたテキストを音声で読み上げます(読み上げが終わるまで応答しません。" +
+                "${SpeakTextUseCase.MAX_TEXT_LENGTH}文字まで)。パラメータ: text (string)",
+        inputSchema =
+            ToolSchema(
+                properties =
+                    buildJsonObject {
+                        put(
+                            "text",
+                            buildJsonObject {
+                                put("type", "string")
+                                put("description", "読み上げるテキスト")
+                            },
+                        )
+                    },
+                required = listOf("text"),
+            ),
     ) { request ->
         logger.i("speak_text tool called")
         // 文字列以外(null や数値)は、テキストが指定されていないものとして扱う
-        val text = (request.arguments?.get("text") as? JsonPrimitive)
-            ?.takeIf { it.isString }
-            ?.content
+        val text =
+            (request.arguments?.get("text") as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         if (text.isNullOrEmpty()) {
             logger.w("speak_text: Text is null or empty")
@@ -130,14 +136,11 @@ internal fun createActuatorMcpServer(
                         logger.e("speak_text: Failed", e)
                     }
                     errorResult(e)
-                }
+                },
             )
     }
 
-    server.addTool(
-        name = "launch_proximity_checker",
-        description = "近接センサーチェッカーアプリを起動します"
-    ) { _ ->
+    server.addTool(name = "launch_proximity_checker", description = "近接センサーチェッカーアプリを起動します") { _ ->
         logger.i("launch_proximity_checker tool called")
         launchApp(PROXIMITY_CHECKER_PACKAGE)
             .fold(
@@ -145,7 +148,7 @@ internal fun createActuatorMcpServer(
                 onFailure = { e ->
                     logger.e("launch_proximity_checker: Failed", e)
                     errorResult(e)
-                }
+                },
             )
     }
 
@@ -153,8 +156,7 @@ internal fun createActuatorMcpServer(
     return server
 }
 
-private fun textResult(message: String) =
-    CallToolResult(content = listOf(TextContent(message)))
+private fun textResult(message: String) = CallToolResult(content = listOf(TextContent(message)))
 
 private fun errorResult(message: String) =
     CallToolResult(content = listOf(TextContent("エラー: $message")), isError = true)

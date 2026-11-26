@@ -243,6 +243,38 @@ app/src/main/java/ai/fd/thinklet/app/actuator/
 - ツールを追加するときは、UseCase(必要なら Repository)を作り、`McpToolRegistrar.kt` に `addTool` を足します。
 - テストは JVM の単体テストです(`./gradlew test`)。MCP の往復、認証、Host/Origin の検査は、`testApplication` で確認しています。
 
+### コードスタイル
+
+Kotlin のコードの整形は、[Spotless](https://github.com/diffplug/spotless) に任せています(ktfmt の kotlinlang スタイル)。
+
+```bash
+# 整形する(コミットの前に実行してください)
+./gradlew spotlessApply
+
+# 検査する(./gradlew build や check にも含まれます)
+./gradlew spotlessCheck
+```
+
+プルリクエストでは、GitHub Actions(`.github/workflows/spotless.yaml`)が `spotlessCheck` を実行します。
+Kotlin のコード(`*.kt`)と、Gradle のビルドスクリプト(`*.gradle.kts`)が対象です。
+
+#### 日本語の KDoc の書き方
+
+KDoc(`/** ... */`)は、ktfmt が、段落ごとに 100 文字で折り返して整形します。日本語は単語の区切りに空白がないため、**次の書き方にすると、整形で崩れません**。
+
+- 要約の行の後に、**空行**を入れる(空行がないと、要約と本文が、1 行に結合される)
+- 段落は、**1 行**に書く(複数行に分けると、結合された位置に空白が入ることがある)
+
+```kotlin
+/**
+ * Host ヘッダーを許可するか
+ *
+ * 要求ごとに呼ばれるので、ここでは正規化せず、そのまま検索する。
+ */
+```
+
+表や図など、整形してはいけない例外は、`// spotless:off` と `// spotless:on` で囲むと、整形の対象から外せます。
+
 ## ライセンス
 
 [MIT License](LICENSE)

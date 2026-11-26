@@ -62,10 +62,16 @@ class SpeechCoordinatorTest {
         }
     }
 
-    private fun TestScope.speakAsync(coordinator: SpeechCoordinator, text: String): Deferred<Result<Unit>> =
-        async { runCatching { coordinator.speak(text) } }
+    private fun TestScope.speakAsync(
+        coordinator: SpeechCoordinator,
+        text: String,
+    ): Deferred<Result<Unit>> = async { runCatching { coordinator.speak(text) } }
 
-    private fun complete(factory: FakeFactory, engine: FakeEngine, index: Int = engine.spoken.lastIndex) {
+    private fun complete(
+        factory: FakeFactory,
+        engine: FakeEngine,
+        index: Int = engine.spoken.lastIndex,
+    ) {
         factory.tracker.complete(engine.spoken[index].second)
     }
 
@@ -160,7 +166,8 @@ class SpeechCoordinatorTest {
 
     @Test
     fun `初期化に失敗したら理由つきで失敗にし、次の呼び出しで、やり直せる`() = runTest {
-        val factory = FakeFactory().apply { failWith = IllegalStateException("Josee TTSをインストールしてください") }
+        val factory =
+            FakeFactory().apply { failWith = IllegalStateException("Josee TTSをインストールしてください") }
         val coordinator = SpeechCoordinator(factory)
 
         val failed = speakAsync(coordinator, "こんにちは")

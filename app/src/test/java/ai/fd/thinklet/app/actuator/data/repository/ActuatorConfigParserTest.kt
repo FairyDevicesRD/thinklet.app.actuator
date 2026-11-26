@@ -25,7 +25,8 @@ class ActuatorConfigParserTest {
 
     @Test
     fun `正常な設定を読み込む`() {
-        val config = loaded("""{"authToken": "$validToken", "allowedHosts": ["thinklet.local"]}""").config
+        val config =
+            loaded("""{"authToken": "$validToken", "allowedHosts": ["thinklet.local"]}""").config
 
         assertEquals(validToken, config.authToken)
         assertEquals(listOf("thinklet.local"), config.allowedHosts)
@@ -74,12 +75,13 @@ class ActuatorConfigParserTest {
 
     @Test
     fun `不正の理由に、トークンの値を含めない`() {
-        val reasons = listOf(
-            invalid("""{"authToken": "short", "x": 1}""").reason,
-            invalid("""{"authToken": "$validToken", "x": 1}""").reason,
-            invalid("""{"authToken": "$validToken\n"}""").reason,
-            invalid("""{"authToken": "${validToken}x y"}""").reason
-        )
+        val reasons =
+            listOf(
+                invalid("""{"authToken": "short", "x": 1}""").reason,
+                invalid("""{"authToken": "$validToken", "x": 1}""").reason,
+                invalid("""{"authToken": "$validToken\n"}""").reason,
+                invalid("""{"authToken": "${validToken}x y"}""").reason,
+            )
 
         reasons.forEach { assertFalse(it.contains(validToken)) }
     }

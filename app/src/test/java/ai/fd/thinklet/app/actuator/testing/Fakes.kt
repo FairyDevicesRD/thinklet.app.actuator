@@ -5,9 +5,8 @@ import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
 import ai.fd.thinklet.app.actuator.domain.repository.VolumeRepository
 
 /** テスト用の偽の音量 Repository。呼ばれた回数を記録する */
-class FakeVolumeRepository(
-    private val result: Result<Unit> = Result.success(Unit)
-) : VolumeRepository {
+class FakeVolumeRepository(private val result: Result<Unit> = Result.success(Unit)) :
+    VolumeRepository {
     var stepUpCalls = 0
     var stepDownCalls = 0
 
@@ -23,9 +22,7 @@ class FakeVolumeRepository(
 }
 
 /** テスト用の偽の TTS Repository。読み上げたテキストを記録する */
-class FakeTtsRepository(
-    private val result: Result<Unit> = Result.success(Unit)
-) : TtsRepository {
+class FakeTtsRepository(private val result: Result<Unit> = Result.success(Unit)) : TtsRepository {
     val spoken = mutableListOf<String>()
 
     override suspend fun initialize(): Result<Unit> = Result.success(Unit)
@@ -39,9 +36,8 @@ class FakeTtsRepository(
 }
 
 /** テスト用の偽のアプリ起動 Repository。起動を依頼されたパッケージ名を記録する */
-class FakeAppLauncherRepository(
-    private val result: Result<Unit> = Result.success(Unit)
-) : AppLauncherRepository {
+class FakeAppLauncherRepository(private val result: Result<Unit> = Result.success(Unit)) :
+    AppLauncherRepository {
     val launched = mutableListOf<String>()
 
     override suspend fun launchApp(packageName: String): Result<Unit> {

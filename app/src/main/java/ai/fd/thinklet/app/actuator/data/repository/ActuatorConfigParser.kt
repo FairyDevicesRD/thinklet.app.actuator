@@ -28,15 +28,16 @@ internal object ActuatorConfigParser {
             return ConfigLoadResult.Invalid("ファイルが空です")
         }
 
-        val root = try {
-            Json.parseToJsonElement(body)
-        } catch (e: IllegalArgumentException) {
-            // SerializationException も IllegalArgumentException の一種
-            val detail = e.message?.lineSequence()?.firstOrNull().orEmpty()
-            return ConfigLoadResult.Invalid("JSONとして読めません: $detail")
-        }
-        val obj = root as? JsonObject
-            ?: return ConfigLoadResult.Invalid("JSONのオブジェクト({ ... })で書いてください")
+        val root =
+            try {
+                Json.parseToJsonElement(body)
+            } catch (e: IllegalArgumentException) {
+                // SerializationException も IllegalArgumentException の一種
+                val detail = e.message?.lineSequence()?.firstOrNull().orEmpty()
+                return ConfigLoadResult.Invalid("JSONとして読めません: $detail")
+            }
+        val obj =
+            root as? JsonObject ?: return ConfigLoadResult.Invalid("JSONのオブジェクト({ ... })で書いてください")
 
         // キーの打ち間違い(authtoken、token など)を無視すると、認証を設定したつもりで、認証なしで起動してしまう。
         // そのため、未知のキーは受け付けない
@@ -48,49 +49,55 @@ internal object ActuatorConfigParser {
             )
         }
 
-        val token = when (val element = obj[KEY_AUTH_TOKEN]) {
-            null -> null
-            is JsonPrimitive -> if (element.isString) {
-                element.content
-            } else {
-                return ConfigLoadResult.Invalid(tokenTypeMessage())
+        val token =
+            when (val element = obj[KEY_AUTH_TOKEN]) {
+                null -> null
+                is JsonPrimitive ->
+                    if (element.isString) {
+                        element.content
+                    } else {
+                        return ConfigLoadResult.Invalid(tokenTypeMessage())
+                    }
+                else -> return ConfigLoadResult.Invalid(tokenTypeMessage())
             }
-            else -> return ConfigLoadResult.Invalid(tokenTypeMessage())
-        }
         if (token != null) {
-            validateToken(token)?.let { return ConfigLoadResult.Invalid(it) }
+            validateToken(token)?.let {
+                return ConfigLoadResult.Invalid(it)
+            }
         }
 
-        val hosts = when (val element = obj[KEY_ALLOWED_HOSTS]) {
-            null -> emptyList()
-            is JsonArray -> element.map { item ->
-                val primitive = item as? JsonPrimitive
-                if (primitive == null || !primitive.isString) {
-                    return ConfigLoadResult.Invalid("$KEY_ALLOWED_HOSTS は、文字列の配列で書いてください")
-                }
-                primitive.content.lowercase()
+        val hosts =
+            when (val element = obj[KEY_ALLOWED_HOSTS]) {
+                null -> emptyList()
+                is JsonArray ->
+                    element.map { item ->
+                        val primitive = item as? JsonPrimitive
+                        if (primitive == null || !primitive.isString) {
+                            return ConfigLoadResult.Invalid("$KEY_ALLOWED_HOSTS は、文字列の配列で書いてください")
+                        }
+                        primitive.content.lowercase()
+                    }
+                else -> return ConfigLoadResult.Invalid("$KEY_ALLOWED_HOSTS は、文字列の配列で書いてください")
             }
-            else -> return ConfigLoadResult.Invalid("$KEY_ALLOWED_HOSTS は、文字列の配列で書いてください")
-        }
-        hosts.firstOrNull { !hostNameRegex.matches(it) }?.let {
-            return ConfigLoadResult.Invalid("allowedHosts に使えない値があります: \"$it\"(ホスト名だけを書いてください)")
-        }
+        hosts
+            .firstOrNull { !hostNameRegex.matches(it) }
+            ?.let {
+                return ConfigLoadResult.Invalid("allowedHosts に使えない値があります: \"$it\"(ホスト名だけを書いてください)")
+            }
 
         return ConfigLoadResult.Loaded(ActuatorConfig(authToken = token, allowedHosts = hosts))
     }
 
-    private fun tokenTypeMessage() =
-        "authToken は文字列で書いてください(null や数値は不可。認証を使わないなら、キーごと削除してください)"
+    private fun tokenTypeMessage() = "authToken は文字列で書いてください(null や数値は不可。認証を使わないなら、キーごと削除してください)"
 
     /** 問題があれば、その理由を返す */
-    private fun validateToken(token: String): String? = when {
-        token.isBlank() ->
-            "authToken が空です(認証を使わないなら、authToken のキーごと削除してください)"
-        token.length < MIN_TOKEN_LENGTH ->
-            "authToken が短すぎます(${token.length}文字)。${MIN_TOKEN_LENGTH}文字以上にしてください"
-        // HTTPヘッダーに載せるので、空白、制御文字、ASCII以外は使えない
-        token.any { it !in '!'..'~' } ->
-            "authToken に使えない文字があります(空白、制御文字、ASCII以外は使えません)"
-        else -> null
-    }
+    private fun validateToken(token: String): String? =
+        when {
+            token.isBlank() -> "authToken が空です(認証を使わないなら、authToken のキーごと削除してください)"
+            token.length < MIN_TOKEN_LENGTH ->
+                "authToken が短すぎます(${token.length}文字)。${MIN_TOKEN_LENGTH}文字以上にしてください"
+            // HTTPヘッダーに載せるので、空白、制御文字、ASCII以外は使えない
+            token.any { it !in '!'..'~' } -> "authToken に使えない文字があります(空白、制御文字、ASCII以外は使えません)"
+            else -> null
+        }
 }

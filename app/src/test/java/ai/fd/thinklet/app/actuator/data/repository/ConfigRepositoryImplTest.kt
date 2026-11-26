@@ -1,12 +1,12 @@
 package ai.fd.thinklet.app.actuator.data.repository
 
 import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * 設定ファイルの読み込み(置き場所の検査を含む)のテスト
@@ -16,8 +16,7 @@ import java.io.File
  */
 class ConfigRepositoryImplTest {
 
-    @get:Rule
-    val temporaryFolder = TemporaryFolder()
+    @get:Rule val temporaryFolder = TemporaryFolder()
 
     private val validToken = "test-token-for-unit-tests-only"
 
@@ -56,7 +55,8 @@ class ConfigRepositoryImplTest {
     fun `UTF-8のBOM付きでも読める`() {
         val file = File(temporaryFolder.root, ConfigRepositoryImpl.FILE_NAME)
         file.writeBytes(
-            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + """{"authToken": "$validToken"}""".toByteArray()
+            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+                """{"authToken": "$validToken"}""".toByteArray()
         )
 
         assertTrue(repository { temporaryFolder.root }.load() is ConfigLoadResult.Loaded)

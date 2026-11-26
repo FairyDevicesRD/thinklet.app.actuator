@@ -29,11 +29,12 @@ class MutexExtensionsTest {
         val mutex = Mutex()
         var ran = false
 
-        val result = mutex.withLockOrTimeout(1000, ::timedOut) {
-            assertTrue(mutex.isLocked)
-            ran = true
-            "結果"
-        }
+        val result =
+            mutex.withLockOrTimeout(1000, ::timedOut) {
+                assertTrue(mutex.isLocked)
+                ran = true
+                "結果"
+            }
 
         assertEquals("結果", result)
         assertTrue(ran)
@@ -44,9 +45,11 @@ class MutexExtensionsTest {
     fun `処理が例外を投げても、解放する`() = runTest {
         val mutex = Mutex()
 
-        val error = runCatching {
-            mutex.withLockOrTimeout(1000, ::timedOut) { throw IllegalStateException("失敗") }
-        }.exceptionOrNull()
+        val error =
+            runCatching {
+                    mutex.withLockOrTimeout(1000, ::timedOut) { throw IllegalStateException("失敗") }
+                }
+                .exceptionOrNull()
 
         assertEquals("失敗", error?.message)
         assertFalse(mutex.isLocked)
@@ -73,7 +76,7 @@ class MutexExtensionsTest {
         val mutex = Mutex()
         mutex.lock()
 
-        val result = async { runCatching { mutex.withLockOrTimeout(1000, ::timedOut) { } } }
+        val result = async { runCatching { mutex.withLockOrTimeout(1000, ::timedOut) {} } }
         advanceTimeBy(1001)
         runCurrent()
         assertTrue(result.await().exceptionOrNull() is TimedOut)
@@ -87,7 +90,7 @@ class MutexExtensionsTest {
         val mutex = Mutex()
         mutex.lock()
 
-        val job = launch { runCatching { mutex.withLockOrTimeout(10_000, ::timedOut) { } } }
+        val job = launch { runCatching { mutex.withLockOrTimeout(10_000, ::timedOut) {} } }
         runCurrent()
         job.cancel()
         advanceUntilIdle()
@@ -101,9 +104,7 @@ class MutexExtensionsTest {
         val mutex = Mutex()
 
         val job = launch {
-            runCatching {
-                mutex.withLockOrTimeout(1000, ::timedOut) { delay(10_000) }
-            }
+            runCatching { mutex.withLockOrTimeout(1000, ::timedOut) { delay(10_000) } }
         }
         runCurrent()
         assertTrue(mutex.isLocked)
@@ -115,9 +116,9 @@ class MutexExtensionsTest {
 
     /**
      * ロックの取得が、タイムアウトと同時に完了するときの競合
-     * (公式ガイドにあるとおり、タイムアウトはブロックの終わりの直前でも起きうる)。
-     * 取得に 5 ミリ秒かかる Mutex で、上限を 1〜10 ミリ秒に変えて、境界(5 ミリ秒)を含めて確かめる。
-     * どの場合も、「処理を実行したなら、終わった後に解放されている」「諦めたなら、ロックは残っていない」こと。
+     *
+     * (公式ガイドにあるとおり、タイムアウトはブロックの終わりの直前でも起きうる)。取得に 5 ミリ秒かかる Mutex で、上限を 1〜10 ミリ秒に変えて、境界(5
+     * ミリ秒)を含めて確かめる。どの場合も、「処理を実行したなら、終わった後に解放されている」「諦めたなら、ロックは残っていない」こと。
      */
     @Test
     fun `取得とタイムアウトが同時でも、ロックは残らない(境界を含めて)`() = runTest {
@@ -129,7 +130,15 @@ class MutexExtensionsTest {
 
             val job = async {
                 runCatching {
-                    slow.withLockOrTimeout(timeout, { gaveUp = true; throw TimedOut() }) { ran = true }
+                    slow.withLockOrTimeout(
+                        timeout,
+                        {
+                            gaveUp = true
+                            throw TimedOut()
+                        },
+                    ) {
+                        ran = true
+                    }
                 }
             }
             advanceUntilIdle()
@@ -142,7 +151,8 @@ class MutexExtensionsTest {
     }
 
     /** lock() に時間がかかる Mutex(取得の完了とタイムアウトを、同じ時刻に重ねるため) */
-    private class SlowMutex(private val real: Mutex, private val acquireMillis: Long) : Mutex by real {
+    private class SlowMutex(private val real: Mutex, private val acquireMillis: Long) :
+        Mutex by real {
         override suspend fun lock(owner: Any?) {
             delay(acquireMillis)
             real.lock(owner)
@@ -151,8 +161,9 @@ class MutexExtensionsTest {
 
     /**
      * ロックを取った直後に、待っているブロックがキャンセルされる Mutex
-     * (レビューで指摘された競合: タイムアウトは非同期で、ロックを取った直後にも起きうる)。
-     * lock() は、取得した状態で、正常に戻る。ブロックの終わりで、CancellationException になる。
+     *
+     * (レビューで指摘された競合: タイムアウトは非同期で、ロックを取った直後にも起きうる)。 lock()
+     * は、取得した状態で、正常に戻る。ブロックの終わりで、CancellationException になる。
      */
     private class CancelAfterAcquireMutex(private val real: Mutex) : Mutex by real {
         override suspend fun lock(owner: Any?) {
@@ -166,9 +177,11 @@ class MutexExtensionsTest {
         val real = Mutex()
         var ran = false
 
-        val error = runCatching {
-            CancelAfterAcquireMutex(real).withLockOrTimeout(1000, ::timedOut) { ran = true }
-        }.exceptionOrNull()
+        val error =
+            runCatching {
+                    CancelAfterAcquireMutex(real).withLockOrTimeout(1000, ::timedOut) { ran = true }
+                }
+                .exceptionOrNull()
 
         assertTrue("CancellationException を期待したが $error", error is CancellationException)
         assertFalse("キャンセルされたのに、処理が実行された", ran)
@@ -179,9 +192,13 @@ class MutexExtensionsTest {
     fun `CancellationException は握りつぶさない`() = runTest {
         val mutex = Mutex()
 
-        val error = runCatching {
-            mutex.withLockOrTimeout(1000, ::timedOut) { throw CancellationException("キャンセル") }
-        }.exceptionOrNull()
+        val error =
+            runCatching {
+                    mutex.withLockOrTimeout(1000, ::timedOut) {
+                        throw CancellationException("キャンセル")
+                    }
+                }
+                .exceptionOrNull()
 
         assertTrue(error is CancellationException)
         assertFalse(mutex.isLocked)

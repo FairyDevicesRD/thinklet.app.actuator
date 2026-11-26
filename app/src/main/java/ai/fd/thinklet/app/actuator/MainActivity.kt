@@ -1,5 +1,9 @@
 package ai.fd.thinklet.app.actuator
 
+import ai.fd.thinklet.app.actuator.data.service.McpServerService
+import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
+import ai.fd.thinklet.app.actuator.ui.MainViewModel
+import ai.fd.thinklet.app.actuator.ui.theme.ActuatorTheme
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -19,10 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import ai.fd.thinklet.app.actuator.data.service.McpServerService
-import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
-import ai.fd.thinklet.app.actuator.ui.MainViewModel
-import ai.fd.thinklet.app.actuator.ui.theme.ActuatorTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
@@ -37,18 +37,12 @@ class MainActivity : ComponentActivity() {
         startForegroundService(serviceIntent)
 
         enableEdgeToEdge()
-        setContent {
-            ActuatorTheme {
-                MainScreen()
-            }
-        }
+        setContent { ActuatorTheme { MainScreen() } }
     }
 }
 
 @Composable
-fun MainScreen(
-    viewModel: MainViewModel = hiltViewModel()
-) {
+fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -56,7 +50,7 @@ fun MainScreen(
             ipAddress = uiState.ipAddress,
             port = uiState.port,
             serverStatus = uiState.serverStatus,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
         )
     }
 }
@@ -66,30 +60,31 @@ fun ServerInfo(
     ipAddress: String,
     port: Int,
     serverStatus: ServerStatus,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = "MCP Server",
             style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
 
-        val (statusLabel, statusColor) = when (serverStatus) {
-            is ServerStatus.Running -> "Running" to MaterialTheme.colorScheme.primary
-            ServerStatus.Starting -> "Starting..." to MaterialTheme.colorScheme.onSurface
-            ServerStatus.Stopped -> "Stopped" to MaterialTheme.colorScheme.onSurface
-            is ServerStatus.Failed -> "Failed" to MaterialTheme.colorScheme.error
-        }
+        val (statusLabel, statusColor) =
+            when (serverStatus) {
+                is ServerStatus.Running -> "Running" to MaterialTheme.colorScheme.primary
+                ServerStatus.Starting -> "Starting..." to MaterialTheme.colorScheme.onSurface
+                ServerStatus.Stopped -> "Stopped" to MaterialTheme.colorScheme.onSurface
+                is ServerStatus.Failed -> "Failed" to MaterialTheme.colorScheme.error
+            }
         Text(
             text = statusLabel,
             style = MaterialTheme.typography.titleMedium,
             color = statusColor,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = 8.dp),
         )
 
         when (serverStatus) {
@@ -97,24 +92,25 @@ fun ServerInfo(
                 Text(
                     text = "Server Address:",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 32.dp)
+                    modifier = Modifier.padding(top = 32.dp),
                 )
                 Text(
                     text = "http://$ipAddress:$port/mcp",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 8.dp),
                 )
                 // 認証なしのときは、誰でも操作できることを、目立つ色で知らせる
                 Text(
                     text = if (serverStatus.authEnabled) "認証: あり" else "認証: なし(同じネットワークの誰でも操作できます)",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (serverStatus.authEnabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    modifier = Modifier.padding(top = 16.dp)
+                    color =
+                        if (serverStatus.authEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    modifier = Modifier.padding(top = 16.dp),
                 )
             }
 
@@ -123,22 +119,23 @@ fun ServerInfo(
                     text = serverStatus.reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp)
+                    modifier = Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp),
                 )
             }
 
-            ServerStatus.Starting, ServerStatus.Stopped -> Unit
+            ServerStatus.Starting,
+            ServerStatus.Stopped -> Unit
         }
 
         Text(
             text = "IP: $ipAddress",
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 16.dp)
+            modifier = Modifier.padding(top = 16.dp),
         )
         Text(
             text = "Port: $port",
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -150,7 +147,7 @@ fun ServerInfoPreview() {
         ServerInfo(
             ipAddress = "192.168.1.100",
             port = 9000,
-            serverStatus = ServerStatus.Running(authEnabled = false)
+            serverStatus = ServerStatus.Running(authEnabled = false),
         )
     }
 }

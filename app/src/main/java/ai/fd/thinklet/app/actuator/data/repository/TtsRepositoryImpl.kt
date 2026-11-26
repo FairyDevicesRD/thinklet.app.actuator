@@ -11,12 +11,10 @@ import kotlinx.coroutines.CancellationException
  * TTSリポジトリの実装
  *
  * Android標準の TextToSpeech を、Josee TTS(オフラインの日本語TTSエンジン)を指定して使う
- * ([AndroidTtsEngineFactory])。初期化、直列化、完了待ち、解放の状態管理は、Android に依存しない
- * [SpeechCoordinator] に任せる(JVM の単体テストで、競合を確認している)。
+ * ([AndroidTtsEngineFactory])。初期化、直列化、完了待ち、解放の状態管理は、Android に依存しない [SpeechCoordinator] に任せる(JVM
+ * の単体テストで、競合を確認している)。
  */
-internal class TtsRepositoryImpl(
-    context: Context
-) : TtsRepository {
+internal class TtsRepositoryImpl(context: Context) : TtsRepository {
     private val coordinator = SpeechCoordinator(AndroidTtsEngineFactory(context))
 
     override suspend fun initialize(): Result<Unit> = runSuspendCatching {
