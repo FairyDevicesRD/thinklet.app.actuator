@@ -1,10 +1,12 @@
 package ai.fd.thinklet.app.actuator.ui
 
+import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
+
 /**
  * MainActivityのUI状態を表すデータクラス
  */
 data class MainUiState(
     val ipAddress: String = "Unknown",
     val port: Int = 9000,
-    val isServerRunning: Boolean = true
+    val serverStatus: ServerStatus = ServerStatus.Stopped
 )

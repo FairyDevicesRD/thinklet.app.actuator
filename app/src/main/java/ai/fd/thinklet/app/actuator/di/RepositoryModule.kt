@@ -1,10 +1,11 @@
 package ai.fd.thinklet.app.actuator.di
 
-import ai.fd.mimi.client.engine.MimiNetworkEngine
 import ai.fd.thinklet.app.actuator.data.repository.AppLauncherRepositoryImpl
+import ai.fd.thinklet.app.actuator.data.repository.ConfigRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.TtsRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.VolumeRepositoryImpl
 import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
+import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
 import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
 import ai.fd.thinklet.app.actuator.domain.repository.VolumeRepository
 import android.content.Context
@@ -33,9 +34,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideTtsRepository(
-        engineFactory: MimiNetworkEngine.Factory
+        @ApplicationContext context: Context
     ): TtsRepository {
-        return TtsRepositoryImpl(engineFactory)
+        return TtsRepositoryImpl(context)
     }
 
     @Provides
@@ -44,5 +45,15 @@ object RepositoryModule {
         @ApplicationContext context: Context
     ): AppLauncherRepository {
         return AppLauncherRepositoryImpl(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideConfigRepository(
+        @ApplicationContext context: Context
+    ): ConfigRepository {
+        // 置き場所は、読み込みのたびに求める(ストレージが、あとから使えなくなっても検出するため)。
+        // 使えないときは null になり、Repository が不正として扱う(認証なしで起動しない)
+        return ConfigRepositoryImpl(directoryProvider = { context.getExternalFilesDir(null) })
     }
 }

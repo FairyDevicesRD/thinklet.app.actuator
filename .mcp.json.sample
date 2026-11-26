@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "thinklet-actuator-mcp": {
+      "type": "http",
+      "url": "http://<THINKLET端末のIPアドレス>:9000/mcp",
+      "headers": {
+        "Authorization": "Bearer ${THINKLET_ACTUATOR_TOKEN}"
+      }
+    }
+  }
+}

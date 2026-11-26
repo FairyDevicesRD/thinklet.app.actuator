@@ -1,75 +1,48 @@
 package ai.fd.thinklet.app.actuator.data.repository
 
-import ai.fd.mimi.client.engine.MimiNetworkEngine
-import ai.fd.mimi.client.service.nict.tts.MimiNictTtsService
-import ai.fd.mimi.client.service.token.MimiTokenScopes
-import ai.fd.mimi.client.service.token.MimiTokenService
-import ai.fd.thinklet.app.actuator.BuildConfig
+import ai.fd.thinklet.app.actuator.data.tts.AndroidTtsEngineFactory
+import ai.fd.thinklet.app.actuator.data.tts.SpeechCoordinator
 import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 
 /**
  * TTSリポジトリの実装
- * Mimi NICT TTS SDKを使用して音声合成を行う
+ *
+ * Android標準の TextToSpeech を、Josee TTS(オフラインの日本語TTSエンジン)を指定して使う
+ * ([AndroidTtsEngineFactory])。初期化、直列化、完了待ち、解放の状態管理は、Android に依存しない
+ * [SpeechCoordinator] に任せる(JVM の単体テストで、競合を確認している)。
  */
 internal class TtsRepositoryImpl(
-    private val engineFactory: MimiNetworkEngine.Factory
+    context: Context
 ) : TtsRepository {
-    private var ttsService: MimiNictTtsService? = null
+    private val coordinator = SpeechCoordinator(AndroidTtsEngineFactory(context))
 
-    override val isInitialized: Boolean
-        get() = ttsService != null
-
-    override suspend fun initialize(): Result<Unit> = runCatching {
-        // トークンサービスを作成してアクセストークンを取得
-        val tokenService = MimiTokenService(engineFactory)
-        val tokenResult = tokenService.issueClientAccessToken(
-            applicationId = BuildConfig.MIMI_APPLICATION_ID,
-            clientId = BuildConfig.MIMI_CLIENT_ID,
-            clientSecret = BuildConfig.MIMI_CLIENT_SECRET,
-            scopes = setOf(MimiTokenScopes.Tts)
-        )
-
-        val token = tokenResult.getOrThrow().accessToken
-        ttsService = MimiNictTtsService(engineFactory, token)
+    override suspend fun initialize(): Result<Unit> = runSuspendCatching {
+        coordinator.initialize()
     }
 
-    override suspend fun speak(text: String): Result<Unit> = runCatching {
-        val service = ttsService
-            ?: throw IllegalStateException("TTS service is not initialized")
-
-        val result = service.requestTts(text)
-        val audioBinary = result.getOrThrow().audioBinary
-
-        playAudio(audioBinary)
+    override suspend fun speak(text: String): Result<Unit> = runSuspendCatching {
+        coordinator.speak(text)
     }
 
-    /**
-     * 音声データを再生する
-     * @param data PCM音声データ（16kHz, 16bit, Mono）
-     */
-    private fun playAudio(data: ByteArray) {
-        val audioTrack = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(16000)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(data.size)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
+    override fun release() {
+        coordinator.release()
+        Log.i(TAG, "TTS released")
+    }
 
-        audioTrack.write(data, 0, data.size)
-        audioTrack.play()
+    /** CancellationException を握りつぶさずに、それ以外の例外を Result にする */
+    private inline fun <T> runSuspendCatching(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+    private companion object {
+        const val TAG = "TtsRepository"
     }
 }

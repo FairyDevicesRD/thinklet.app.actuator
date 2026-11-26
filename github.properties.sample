@@ -1,0 +1,11 @@
+# THINKLET SDK は GitHub Packages で配布されています。取得には GitHub の認証が必要です。
+# このファイルを github.properties という名前でコピーし、値を埋めてください(github.properties は .gitignore 済みです)。
+#
+# token には、personal access token (classic) を指定します。スコープは read:packages が必要です。
+# fine-grained token は GitHub Packages でサポートされていません。
+# 発行手順: https://docs.github.com/ja/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic
+#
+# トークンはパスワードと同様に扱ってください。コミットしないでください。
+# 環境変数 GITHUB_ACTOR / GITHUB_TOKEN でも指定できます(github.properties が優先されます)。
+username=
+token=
