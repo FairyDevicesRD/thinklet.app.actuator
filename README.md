@@ -243,6 +243,21 @@ app/src/main/java/ai/fd/thinklet/app/actuator/
 - ツールを追加するときは、UseCase(必要なら Repository)を作り、`McpToolRegistrar.kt` に `addTool` を足します。
 - テストは JVM の単体テストです(`./gradlew test`)。MCP の往復、認証、Host/Origin の検査は、`testApplication` で確認しています。
 
+### コードスタイル
+
+Kotlin のコードの整形は、[Spotless](https://github.com/diffplug/spotless) に任せています(ktfmt の kotlinlang スタイル)。
+
+```bash
+# 整形する(コミットの前に実行してください)
+./gradlew spotlessApply
+
+# 検査する(./gradlew build や check にも含まれます)
+./gradlew spotlessCheck
+```
+
+プルリクエストでは、GitHub Actions(`.github/workflows/spotless.yaml`)が `spotlessCheck` を実行します。
+KDoc(`/** ... */`)は、ktfmt が 100 文字で折り返して整形します。日本語のコメントでは、折り返しの位置に空白が入ることがあります。
+
 ## ライセンス
 
 [MIT License](LICENSE)

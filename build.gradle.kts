@@ -5,4 +5,19 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.hilt.android) apply false
     alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.spotless) apply true
+}
+
+// コードの整形は spotless(ktfmt の kotlinlang スタイル)に任せる
+//   整形する: ./gradlew spotlessApply
+//   検査する: ./gradlew spotlessCheck(./gradlew build / check にも含まれる)
+spotless {
+    kotlin {
+        target("**/*.kt")
+        // KSP や Hilt が生成するコードなど、ビルドの生成物は対象にしない
+        targetExclude("**/build/**")
+        ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
