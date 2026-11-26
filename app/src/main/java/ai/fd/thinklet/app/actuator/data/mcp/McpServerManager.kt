@@ -11,9 +11,8 @@ import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeUpUseCase
 import android.util.Log
-import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +29,8 @@ import javax.inject.Singleton
  * MCPサーバーを管理するクラス
  *
  * 通信は Streamable HTTP(ステートレス)。ツールの登録は [createActuatorMcpServer]、
- * アクセス条件の検査は [actuatorMcpModule] に任せ、ここでは起動・停止と状態の公開だけを行う。
+ * アクセス条件の検査は [actuatorMcpModule]、エンジンの起動は [launchMcpEngine] に任せ、
+ * ここでは起動・停止の順序と、状態の公開だけを行う。
  */
 @Singleton
 class McpServerManager @Inject constructor(
@@ -39,14 +41,20 @@ class McpServerManager @Inject constructor(
     private val configRepository: ConfigRepository
 ) : ServerStatusRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val lock = Any()
     private val logger = AndroidMcpLogger()
+
+    // 起動と停止を、順番に実行する(停止の完了前に、同じポートでの起動が始まらないように)
+    private val serverMutex = Mutex()
+
+    // lock で保護する
+    private val lock = Any()
+    private var serverEngine: EmbeddedServer<*, *>? = null
+
+    // startServer() と stopServer() のたびに進める。古い起動の結果が、新しい状態を上書きしないために使う
+    private var generation = 0L
 
     private val _status = MutableStateFlow<ServerStatus>(ServerStatus.Stopped)
     override val status: StateFlow<ServerStatus> = _status.asStateFlow()
-
-    // lock で保護する
-    private var serverEngine: EmbeddedServer<*, *>? = null
 
     companion object {
         private const val TAG = "McpServerManager"
@@ -58,77 +66,103 @@ class McpServerManager @Inject constructor(
      * すでに起動中、または稼働中なら何もしない。結果は [status] で通知する。
      */
     fun startServer() {
-        synchronized(lock) {
+        val myGeneration = synchronized(lock) {
             if (_status.value is ServerStatus.Starting || _status.value is ServerStatus.Running) {
                 Log.w(TAG, "Server already running")
                 return
             }
             _status.value = ServerStatus.Starting
+            ++generation
         }
 
         scope.launch {
-            val config = when (val loaded = configRepository.load()) {
-                is ConfigLoadResult.Loaded -> loaded.config
-                ConfigLoadResult.NotFound -> ActuatorConfig()
-                is ConfigLoadResult.Invalid -> {
-                    // 認証を意図した設定が壊れているとき、気づかず認証なしで公開しないよう、起動しない
-                    fail("設定ファイル(actuator_config.json)が不正です: ${loaded.reason}")
-                    return@launch
-                }
-            }
-            val access = McpAccessConfig(
-                authToken = config.authToken,
-                allowedHosts = config.allowedHosts.toSet()
-            )
-            if (access.authToken == null) {
-                Log.w(TAG, "認証なしで起動します。同じネットワークの誰でも、この端末を操作できます。" +
-                    "actuator_config.json に authToken を設定してください")
-            }
-
             try {
-                val engine = embeddedServer(CIO, host = "0.0.0.0", port = SERVER_PORT) {
-                    actuatorMcpModule(access) {
-                        createActuatorMcpServer(
-                            volumeUp = volumeUpUseCase,
-                            volumeDown = volumeDownUseCase,
-                            speakText = speakTextUseCase,
-                            launchApp = launchAppUseCase,
-                            serverVersion = BuildConfig.VERSION_NAME,
-                            logger = logger
-                        )
-                    }
-                }
-                // 待ち受けの開始に失敗(ポートが使用中など)すると、ここで例外になる
-                engine.start(wait = false)
-
-                val keep = synchronized(lock) {
-                    // 起動中に stopServer() が呼ばれていたら、起動したサーバーは捨てる
-                    if (_status.value is ServerStatus.Starting) {
-                        serverEngine = engine
-                        _status.value = ServerStatus.Running(authEnabled = access.authToken != null)
-                        true
-                    } else {
-                        false
-                    }
-                }
-                if (keep) {
-                    Log.i(TAG, "listening on port $SERVER_PORT, path $MCP_PATH, auth=${if (access.authToken != null) "on" else "off"}")
-                } else {
-                    engine.stop(1000, 2000)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to start MCP server", e)
-                fail("ポート${SERVER_PORT}で待ち受けを開始できませんでした: ${e.message}")
+                serverMutex.withLock { start(myGeneration) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // 想定外の例外でも、Starting のまま固まったり、アプリが落ちたりしないよう、失敗として扱う
+                Log.e(TAG, "Failed to start MCP server", t)
+                fail(myGeneration, "MCPサーバーを起動できませんでした: ${t.rootCauseMessage()}")
             }
         }
     }
 
+    private suspend fun start(myGeneration: Long) {
+        val config = when (val loaded = configRepository.load()) {
+            is ConfigLoadResult.Loaded -> loaded.config
+            ConfigLoadResult.NotFound -> ActuatorConfig()
+            is ConfigLoadResult.Invalid -> {
+                // 認証を意図した設定が壊れているとき、気づかず認証なしで公開しないよう、起動しない
+                fail(myGeneration, "設定ファイル(actuator_config.json)が不正です: ${loaded.reason}")
+                return
+            }
+        }
+        val access = McpAccessConfig(
+            authToken = config.authToken,
+            allowedHosts = config.allowedHosts.toSet()
+        )
+        if (access.authToken == null) {
+            Log.w(
+                TAG,
+                "認証なしで起動します。同じネットワークの誰でも、この端末を操作できます。" +
+                    "actuator_config.json に authToken を設定してください"
+            )
+        }
+
+        val engine = try {
+            launchMcpEngine(
+                scope = scope,
+                port = SERVER_PORT,
+                host = "0.0.0.0",
+                access = access,
+                serverFactory = {
+                    createActuatorMcpServer(
+                        volumeUp = volumeUpUseCase,
+                        volumeDown = volumeDownUseCase,
+                        speakText = speakTextUseCase,
+                        launchApp = launchAppUseCase,
+                        serverVersion = BuildConfig.VERSION_NAME,
+                        logger = logger
+                    )
+                },
+                onBackgroundError = { Log.e(TAG, "MCP engine error", it) }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to start MCP server", t)
+            fail(myGeneration, "ポート${SERVER_PORT}で待ち受けを開始できませんでした: ${t.rootCauseMessage()}")
+            return
+        }
+
+        val keep = synchronized(lock) {
+            // 起動している間に stopServer() が呼ばれていたら、起動したサーバーは捨てる
+            if (generation == myGeneration && _status.value is ServerStatus.Starting) {
+                serverEngine = engine
+                _status.value = ServerStatus.Running(authEnabled = access.authToken != null)
+                true
+            } else {
+                false
+            }
+        }
+        if (keep) {
+            Log.i(
+                TAG,
+                "listening on port $SERVER_PORT, path $MCP_PATH, auth=${if (access.authToken != null) "on" else "off"}"
+            )
+        } else {
+            engine.stopSuspend(1000, 2000)
+        }
+    }
+
     /**
-     * MCPサーバーを停止する
-     * 停止の完了を待たない(メインスレッドを止めないため)。
+     * MCPサーバーの停止を始める
+     * 停止の完了を待たない(メインスレッドを止めないため)。停止が終わるまで、次の起動は待たされる。
      */
     fun stopServer() {
         val engine = synchronized(lock) {
+            generation++
             val current = serverEngine
             serverEngine = null
             _status.value = ServerStatus.Stopped
@@ -136,21 +170,28 @@ class McpServerManager @Inject constructor(
         }
         if (engine != null) {
             scope.launch {
-                try {
-                    engine.stop(1000, 2000)
-                    Log.i(TAG, "MCP server stopped")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to stop MCP server", e)
+                serverMutex.withLock {
+                    try {
+                        engine.stopSuspend(1000, 2000)
+                        Log.i(TAG, "MCP server stopped")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Failed to stop MCP server", t)
+                    }
                 }
             }
         }
     }
 
-    private fun fail(reason: String) {
+    /** 自分の世代の起動が、まだ有効なときだけ、失敗の状態にする */
+    private fun fail(myGeneration: Long, reason: String) {
         Log.e(TAG, reason)
         synchronized(lock) {
-            serverEngine = null
-            _status.value = ServerStatus.Failed(reason)
+            if (generation == myGeneration) {
+                serverEngine = null
+                _status.value = ServerStatus.Failed(reason)
+            }
         }
     }
 
