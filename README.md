@@ -5,7 +5,7 @@ THINKLET 端末のハードウェア機能(音量の制御)、音声合成(読�
 Claude Code などの MCP クライアントから、ネットワーク経由で THINKLET を操作できます。
 
 - 通信は **Streamable HTTP**(`POST /mcp`、ステートレス)
-- 読み上げは、オフラインの **Josee TTS**(認証情報やネットワークは不要)
+- 読み上げは、オフラインの **Josee TTS**(認証情報やネットワークは不要。Josee TTS が無いときの代替は、[Josee TTS のインストール](#3-josee-tts-のインストール読み上げを使う場合) を参照)
 - ツールは、音量の上下、テキストの読み上げ、近接センサーチェッカーの起動
 
 > [!WARNING]
@@ -33,7 +33,7 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 | `launch_proximity_checker` | 近接センサーチェッカー(`ai.fd.thinklet.app.proximitychecker`)を起動する。固定のアプリだけで、任意のアプリは起動できない | なし |
 
 - 音量の操作は「操作を送信しました」と返します。THINKLET SDK は、音量を変えられない状態でも例外を出さないためです。
-- `speak_text` は、Josee TTS が入っていないと、インストールを促すエラーを返します。
+- `speak_text` は、Josee TTS が無く、端末の既定のエンジンも日本語に対応していないとき、インストールを促すエラーを返します。
 
 ## セットアップ
 
@@ -90,7 +90,10 @@ adb shell pm list packages | grep josee
 ```
 
 - Actuator は、システムの既定の TTS エンジンを変えず、Josee TTS(`ai.fd.josee.app.tts`)を指定して使います。
-- Josee TTS が無いと、既定のエンジンに切り替わります。既定のエンジンが日本語に対応していなければ、`speak_text` がエラーになります。
+- **Josee TTS が無いと、端末の既定のエンジンに切り替わります。**
+  - 既定のエンジンが日本語に対応していれば、そのエンジンで読み上げます。**そのエンジンが、ネットワークを使って合成することがあります**(読み上げるテキストが、端末の外に送られる場合があります)。オフラインで動くのは、Josee TTS を使うときだけです。また、動作を確認しているのは、Josee TTS だけです。
+  - 切り替わったときは、logcat に、使うエンジンの名前を警告で出します(`TtsRepository: Josee TTS is not installed; using the device's default TTS engine (...)`)。
+  - THINKLET の既定のエンジン(Pico)は日本語に対応していないので、Josee TTS が無いと、`speak_text` が、インストールを促すエラーになります。
 - 音声「Mei」は CC BY 3.0 です。読み上げた音声を公開するときは、クレジットの表示が必要です([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))。
 
 ### 4. 起動

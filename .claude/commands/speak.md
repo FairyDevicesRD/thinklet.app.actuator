@@ -34,4 +34,4 @@ The following MCP tool should be available from the thinklet-actuator-mcp server
 - The actuator-mcp server should be running on the THINKLET device (endpoint: http://<THINKLET device IP>:9000/mcp, or http://localhost:9000/mcp via `adb forward`)
 - Japanese and English are supported by Josee TTS; best suited for Japanese text
 - Text is limited to 300 characters per call; split longer text into several calls
-- If Josee TTS is not installed, the tool returns an error asking to install it
+- If Josee TTS is not installed, Android falls back to the device's default TTS engine when it supports Japanese (that engine may use the network); otherwise the tool returns an error asking to install Josee TTS
