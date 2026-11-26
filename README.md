@@ -39,7 +39,7 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 
 ### 前提
 
-- Android Studio(Ladybug 以降)、JDK 17 以上、Android SDK 36
+- Android Studio(Android Gradle Plugin 8.13 に対応した版)、JDK 17 以上、Android SDK 36
 - **GitHub アカウントと、personal access token (classic)**: THINKLET SDK を GitHub Packages から取得するために必要です
 - 端末に **Josee TTS**(読み上げを使う場合)
 
@@ -153,7 +153,8 @@ adb shell am start -n ai.fd.thinklet.app.actuator/.MainActivity
 | `allowedHosts` | Host として、追加で許可するホスト名(小文字の英数字、ハイフン、ドットだけ) |
 
 - **ファイルが無い**: 認証なしで起動します。
-- **ファイルはあるが不正**(壊れた JSON、空のファイル、短い・空のトークンなど): **サーバーを起動しません**。画面と logcat に理由が出ます。認証を意図した設定が壊れているときに、気づかず認証なしで公開しないためです。
+- **ファイルはあるが不正**(壊れた JSON、空のファイル、短い・空のトークン、`null` のトークン、**未知のキー(`authtoken` などの打ち間違い)**など): **サーバーを起動しません**。画面と logcat に理由が出ます。認証を意図した設定が壊れているときに、気づかず認証なしで公開しないためです。
+- 設定ファイルの置き場所(外部ストレージ)を確保できないときも、起動しません。
 - 平文の HTTP なので、トークンは、同じネットワーク上で盗聴される可能性があります。信頼できないネットワークでは、次の `adb forward` を使ってください。
 
 ### `adb forward` で接続する(推奨)

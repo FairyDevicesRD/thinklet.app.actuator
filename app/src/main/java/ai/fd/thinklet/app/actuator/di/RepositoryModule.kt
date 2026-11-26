@@ -3,6 +3,7 @@ package ai.fd.thinklet.app.actuator.di
 import ai.fd.thinklet.app.actuator.data.repository.AppLauncherRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.ConfigRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.TtsRepositoryImpl
+import ai.fd.thinklet.app.actuator.data.repository.UnavailableConfigRepository
 import ai.fd.thinklet.app.actuator.data.repository.VolumeRepositoryImpl
 import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
 import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
@@ -48,17 +49,15 @@ object RepositoryModule {
         return AppLauncherRepositoryImpl(context)
     }
 
-    /**
-     * 設定ファイル(actuator_config.json)を読み込む Repository
-     * 置き場所は、アプリ専用の外部ストレージ(adb push で置ける)。
-     * /storage/emulated/0/Android/data/ai.fd.thinklet.app.actuator/files/actuator_config.json
-     */
     @Provides
     @Singleton
     fun provideConfigRepository(
         @ApplicationContext context: Context
     ): ConfigRepository {
-        val directory = context.getExternalFilesDir(null) ?: context.filesDir
+        val directory = context.getExternalFilesDir(null)
+            ?: return UnavailableConfigRepository(
+                "設定ファイルの置き場所(外部ストレージ)を使えません。端末のストレージの状態を確認してください"
+            )
         return ConfigRepositoryImpl(File(directory, "actuator_config.json"))
     }
 }

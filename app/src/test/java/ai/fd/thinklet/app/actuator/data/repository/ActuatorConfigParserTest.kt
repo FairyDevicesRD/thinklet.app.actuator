@@ -2,6 +2,7 @@ package ai.fd.thinklet.app.actuator.data.repository
 
 import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,10 +45,63 @@ class ActuatorConfigParserTest {
     }
 
     @Test
-    fun `未知のキーは無視する(将来の拡張に備える)`() {
-        val config = loaded("""{"authToken": "$validToken", "future": 1}""").config
+    fun `未知のキーは不正として扱う(打ち間違いで、認証なしにならないように)`() {
+        val reason = invalid("""{"authToken": "$validToken", "future": 1}""").reason
 
-        assertEquals(validToken, config.authToken)
+        assertTrue(reason.contains("future"))
+    }
+
+    @Test
+    fun `authTokenの打ち間違いは不正として扱う`() {
+        invalid("""{"authtoken": "$validToken"}""")
+        invalid("""{"AuthToken": "$validToken"}""")
+        invalid("""{"token": "$validToken"}""")
+        invalid("""{"auth_token": "$validToken"}""")
+        invalid("""{"authToken ": "$validToken"}""")
+        invalid("""{"allowedhosts": ["thinklet.local"]}""")
+    }
+
+    @Test
+    fun `authTokenがnullや数値や配列のときは不正として扱う(認証なしに倒れない)`() {
+        invalid("""{"authToken": null}""")
+        invalid("""{"authToken": 1234567890123456}""")
+        invalid("""{"authToken": ["$validToken"]}""")
+        invalid("""{"authToken": true}""")
+    }
+
+    @Test
+    fun `allowedHostsが文字列の配列でないときは不正として扱う`() {
+        invalid("""{"allowedHosts": "thinklet.local"}""")
+        invalid("""{"allowedHosts": [1]}""")
+        invalid("""{"allowedHosts": [null]}""")
+        invalid("""{"allowedHosts": {}}""")
+    }
+
+    @Test
+    fun `不正の理由に、トークンの値を含めない`() {
+        val reasons = listOf(
+            invalid("""{"authToken": "short", "x": 1}""").reason,
+            invalid("""{"authToken": "$validToken", "x": 1}""").reason,
+            invalid("""{"authToken": "$validToken\n"}""").reason,
+            invalid("""{"authToken": "${validToken}x y"}""").reason
+        )
+
+        reasons.forEach { assertFalse(it.contains(validToken)) }
+    }
+
+    @Test
+    fun `ルートがオブジェクトでないときは不正として扱う`() {
+        invalid("""["$validToken"]""")
+        invalid(""""$validToken"""")
+        invalid("42")
+        invalid("null")
+    }
+
+    @Test
+    fun `置き場所を確保できないときは、設定なしではなく不正として扱う`() {
+        val result = UnavailableConfigRepository("外部ストレージを使えません").load()
+
+        assertTrue(result is ConfigLoadResult.Invalid)
     }
 
     @Test
