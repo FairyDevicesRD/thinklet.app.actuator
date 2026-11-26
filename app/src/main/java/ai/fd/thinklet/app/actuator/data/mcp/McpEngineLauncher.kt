@@ -4,8 +4,11 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 
 /**
  * MCPサーバーのエンジン(Ktor CIO)を起動する
@@ -27,7 +30,8 @@ internal suspend fun launchMcpEngine(
     host: String,
     access: McpAccessConfig,
     serverFactory: () -> Server,
-    onBackgroundError: (Throwable) -> Unit
+    onBackgroundError: (Throwable) -> Unit,
+    logger: McpLogger = NoopMcpLogger
 ): EmbeddedServer<*, *> {
     val handler = CoroutineExceptionHandler { _, throwable -> onBackgroundError(throwable) }
     // scope の拡張関数。サーバーの親のコルーチンのコンテキストに、ハンドラーを渡す
@@ -42,11 +46,23 @@ internal suspend fun launchMcpEngine(
     }
 
     try {
+        logger.d("launchMcpEngine: starting on $host:$port")
         // 待ち受けの開始に失敗すると、ここで例外になる
         engine.startSuspend(wait = false)
+        logger.d("launchMcpEngine: started")
     } catch (t: Throwable) {
+        logger.d("launchMcpEngine: start failed (${t.javaClass.simpleName}); stopping the half-started engine")
         // 起動の途中のセレクターやスレッドを残さない
         runCatching { engine.stop(0, 0) }
+        logger.d("launchMcpEngine: half-started engine stopped")
+
+        // Ktor は、待ち受けの失敗(ポートが使用中など)を JobCancellationException で包んで投げる。
+        // 呼び出し側のコルーチンがキャンセルされていないのに、そのまま投げると、呼び出し側は
+        // 「キャンセルされた」と取り違えて握りつぶし、失敗を状態に反映できない。
+        // 呼び出し側が生きているなら、キャンセルではなく、起動の失敗として投げ直す。
+        if (t is CancellationException && currentCoroutineContext().isActive) {
+            throw IllegalStateException("待ち受けを開始できませんでした: ${t.rootCauseMessage()}", t)
+        }
         throw t
     }
     return engine

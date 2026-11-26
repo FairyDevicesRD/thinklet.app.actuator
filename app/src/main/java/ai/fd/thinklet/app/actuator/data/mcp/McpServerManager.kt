@@ -126,7 +126,8 @@ class McpServerManager @Inject constructor(
                         logger = logger
                     )
                 },
-                onBackgroundError = { Log.e(TAG, "MCP engine error", it) }
+                onBackgroundError = { Log.e(TAG, "MCP engine error", it) },
+                logger = logger
             )
         } catch (e: CancellationException) {
             throw e

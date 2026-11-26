@@ -7,6 +7,7 @@ import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeUpUseCase
 import ai.fd.thinklet.app.actuator.testing.FakeAppLauncherRepository
 import ai.fd.thinklet.app.actuator.testing.FakeTtsRepository
 import ai.fd.thinklet.app.actuator.testing.FakeVolumeRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -147,6 +148,12 @@ class McpEngineLauncherTest {
                 )
                 fail("ポートが使用中なので、起動は失敗するはず")
             } catch (e: Throwable) {
+                // Ktor は、待ち受けの失敗を JobCancellationException で包んで投げる。
+                // 呼び出し側がキャンセルされていないのに CancellationException のままだと、呼び出し側は
+                // 「キャンセルされた」と取り違えて握りつぶし、起動の失敗を状態に反映できない(実機で、画面が Starting のまま止まった)。
+                // そのため、キャンセルではない、起動の失敗として投げ直す
+                assertFalse("CancellationException のまま投げている: $e", e is CancellationException)
+
                 // 一番の原因が、利用者に伝わる(JobCancellationException のままではない)
                 val root = generateSequence<Throwable>(e) { it.cause }.last()
                 assertTrue("原因が BindException ではない: $root", root is BindException)
