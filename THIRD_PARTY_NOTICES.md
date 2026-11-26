@@ -16,7 +16,7 @@ THINKLET Actuator は、次のソフトウェアを使っています。Actuator
 | [SLF4J](https://www.slf4j.org/)(slf4j-api) | ログの API(MCP Kotlin SDK、Ktor が使用) | MIT License |
 | [Typesafe Config](https://github.com/lightbend/config) | 設定(Ktor が使用) | Apache License 2.0 |
 | Guava(listenablefuture)、JSpecify、javax.inject / jakarta.inject、JSR 305 | 注釈、補助 | Apache License 2.0(各 POM の表記) |
-| THINKLET SDK(`ai.fd.thinklet:sdk-audio`) | 音量の制御 | Fairy Devices。条件は、配布元([thinklet.app.sdk](https://github.com/FairyDevicesRD/thinklet.app.sdk))を参照 |
+| [THINKLET App SDK](https://github.com/FairyDevicesRD/thinklet.app.sdk)(`ai.fd.thinklet:sdk-audio`) | 音量の制御 | Fairy Devices の SDK。GitHub Packages から取得して使う(手順は [README](README.md#1-thinklet-sdk-の認証githubproperties))。このリポジトリには含まれない |
 
 依存の一覧は、`./gradlew :app:dependencies --configuration releaseRuntimeClasspath` で確認できます。
 
