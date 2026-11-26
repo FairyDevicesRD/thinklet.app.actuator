@@ -444,6 +444,21 @@ class McpHttpModuleTest {
     }
 
     @Test
+    fun `設定で許可したホスト名は、大文字で書かれていても、大文字小文字を区別せずに通る`() {
+        val fixture = Fixture()
+        // 設定ファイルのパーサーは小文字にそろえるが、McpAccessConfig を直接作る呼び出しでも、同じように動くこと
+        withMcp(fixture, McpAccessConfig(allowedHosts = setOf("Thinklet.LOCAL"))) {
+            val lower = client.rpc("tools/list", host = "thinklet.local:9000")
+            val upper = client.rpc("tools/list", host = "THINKLET.LOCAL")
+            val other = client.rpc("tools/list", host = "evil.thinklet.local")
+
+            assertEquals(HttpStatusCode.OK, lower.status)
+            assertEquals(HttpStatusCode.OK, upper.status)
+            assertEquals(HttpStatusCode.Forbidden, other.status)
+        }
+    }
+
+    @Test
     fun `外部サイトのOriginは403で、ツールは実行されない(Hostが許可されていても)`() {
         val fixture = Fixture()
         withMcp(fixture) {

@@ -22,7 +22,8 @@ internal object HostPolicy {
     /**
      * Host ヘッダーを許可するか
      * @param hostHeaders Host ヘッダーの値(複数あれば、拒否する)
-     * @param extraAllowedHosts 設定で追加で許可するホスト名
+     * @param extraAllowedHosts 設定で追加で許可するホスト名。**小文字にそろえた集合**を渡すこと
+     *   (要求ごとに呼ばれるので、ここでは正規化せず、そのまま検索する。呼び出し側が、起動時に一度だけ正規化する)
      */
     fun isAllowedHost(hostHeaders: List<String>, extraAllowedHosts: Set<String> = emptySet()): Boolean {
         val raw = hostHeaders.singleOrNull() ?: return false
@@ -30,7 +31,7 @@ internal object HostPolicy {
         return host == LOCALHOST ||
             isIpv4Literal(host) ||
             isIpv6Literal(host) ||
-            host in extraAllowedHosts.map { it.lowercase() }
+            host in extraAllowedHosts
     }
 
     /**

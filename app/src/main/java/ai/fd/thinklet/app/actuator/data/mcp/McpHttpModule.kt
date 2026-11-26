@@ -59,9 +59,11 @@ private class Denial(
  */
 internal fun Application.installMcpAccessGuard(access: McpAccessConfig) {
     val expectedDigest = access.authToken?.let { sha256(it) }
+    // 要求ごとに作り直さないよう、許可ホストは、起動時に一度だけ、小文字の集合にする
+    val allowedHosts = access.allowedHosts.mapTo(HashSet()) { it.lowercase() }
 
     intercept(ApplicationCallPipeline.Plugins) {
-        val denial = inspect(call.request, access, expectedDigest)
+        val denial = inspect(call.request, allowedHosts, expectedDigest)
         if (denial != null) {
             if (denial.challenge) {
                 call.response.header(HttpHeaders.WWWAuthenticate, "Bearer")
@@ -73,10 +75,10 @@ internal fun Application.installMcpAccessGuard(access: McpAccessConfig) {
     }
 }
 
-private fun inspect(request: ApplicationRequest, access: McpAccessConfig, expectedDigest: ByteArray?): Denial? {
+private fun inspect(request: ApplicationRequest, allowedHosts: Set<String>, expectedDigest: ByteArray?): Denial? {
     val headers = request.headers
 
-    if (!HostPolicy.isAllowedHost(headers.getAll(HttpHeaders.Host).orEmpty(), access.allowedHosts)) {
+    if (!HostPolicy.isAllowedHost(headers.getAll(HttpHeaders.Host).orEmpty(), allowedHosts)) {
         return Denial(HttpStatusCode.Forbidden, "Forbidden: host not allowed")
     }
 
