@@ -1,2 +1,6 @@
 # spotlessApply による、コード全体の整形(動作の変更なし)
 d90e1e88bec27c701be8875ffcfb42a3f9f04337
+# spotlessApply による、Gradle スクリプトの整形(動作の変更なし)
+b2d1e656c5af3bc716127b1b7c5fbe51474d4bf6
+# KDoc を、ktfmt で崩れない書き方に直した(コメントだけの変更)
+ee4d62d2d0acfcee5fd890245ab2015b1faceb37
