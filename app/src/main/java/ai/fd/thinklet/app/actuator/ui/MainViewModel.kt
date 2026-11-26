@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** MainActivityのViewModel MCPサーバーの状態を管理 */
+/**
+ * MainActivityのViewModel
+ *
+ * MCPサーバーの状態を管理
+ */
 @HiltViewModel
 class MainViewModel @Inject constructor(observeServerStatus: ObserveServerStatusUseCase) :
     ViewModel() {

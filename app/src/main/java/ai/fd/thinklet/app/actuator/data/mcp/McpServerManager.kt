@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * MCPサーバーを管理するクラス
  *
- * 通信は Streamable HTTP(ステートレス)。ツールの登録は [createActuatorMcpServer]、 アクセス条件の検査は
- * [actuatorMcpModule]、エンジンの起動は [launchMcpEngine] に任せ、 ここでは起動・停止の順序と、状態の公開だけを行う。
+ * 通信は Streamable HTTP(ステートレス)。ツールの登録は [createActuatorMcpServer]、アクセス条件の検査は
+ * [actuatorMcpModule]、エンジンの起動は [launchMcpEngine] に任せ、ここでは起動・停止の順序と、状態の公開だけを行う。
  */
 @Singleton
 class McpServerManager
@@ -64,7 +64,11 @@ constructor(
         const val SERVER_PORT = 9000
     }
 
-    /** MCPサーバーを起動する すでに起動中、または稼働中なら何もしない。結果は [status] で通知する。 */
+    /**
+     * MCPサーバーを起動する
+     *
+     * すでに起動中、または稼働中なら何もしない。結果は [status] で通知する。
+     */
     fun startServer() {
         val myGeneration =
             synchronized(lock) {
@@ -165,8 +169,9 @@ constructor(
     }
 
     /**
-     * MCPサーバーの停止を始める 停止の完了を待たない(メインスレッドを止めないため)。起動と停止は、呼ばれた順に実行されるので、 停止の直後に [startServer]
-     * を呼んでも、停止が終わってから起動する。
+     * MCPサーバーの停止を始める
+     *
+     * 停止の完了を待たない(メインスレッドを止めないため)。起動と停止は、呼ばれた順に実行されるので、停止の直後に [startServer] を呼んでも、停止が終わってから起動する。
      */
     fun stopServer() {
         val engine =

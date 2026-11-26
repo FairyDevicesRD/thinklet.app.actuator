@@ -3,7 +3,7 @@ package ai.fd.thinklet.app.actuator.data.mcp
 /**
  * Host / Origin ヘッダーの検査(DNS rebinding 対策)
  *
- * SDK 標準の保護は localhost しか許可しない。Actuator は端末の IP アドレス(DHCP で変わる)で 接続されるので、「IP アドレスのリテラルか localhost
+ * SDK 標準の保護は localhost しか許可しない。Actuator は端末の IP アドレス(DHCP で変わる)で接続されるので、「IP アドレスのリテラルか localhost
  * なら許可、ドメイン名なら拒否」とする。 DNS rebinding は攻撃者のドメイン名を Host に載せる必要があるので、これで防げる。
  * - 名前解決は行わない(`InetAddress.getByName` は DNS を引いてしまう)
  * - 曖昧な IPv4 の表記(16進、8進、短縮形など)は拒否する
@@ -37,8 +37,10 @@ internal object HostPolicy {
     }
 
     /**
-     * Origin ヘッダーを許可するか Origin は、ブラウザが付けるヘッダー。無ければ(ブラウザ以外のクライアント)許可し、 あれば localhost 系のときだけ許可する。IP
-     * アドレスの Origin でも、外部のサイトからの要求は拒否する。
+     * Origin ヘッダーを許可するか
+     *
+     * Origin は、ブラウザが付けるヘッダー。無ければ(ブラウザ以外のクライアント)許可し、あれば localhost 系のときだけ許可する。IP アドレスの Origin
+     * でも、外部のサイトからの要求は拒否する。
      */
     fun isAllowedOrigin(originHeaders: List<String>): Boolean {
         if (originHeaders.isEmpty()) return true
@@ -54,7 +56,11 @@ internal object HostPolicy {
         return host == LOCALHOST || host == LOOPBACK_V4 || host == LOOPBACK_V6
     }
 
-    /** `host[:port]` を解析し、小文字にしたホストを返す。不正なら null IPv6 は、角括弧つき(`[::1]`)のまま返す。 */
+    /**
+     * `host[:port]` を解析し、小文字にしたホストを返す。不正なら null
+     *
+     * IPv6 は、角括弧つき(`[::1]`)のまま返す。
+     */
     private fun parseAuthority(raw: String): String? {
         if (raw.isEmpty()) return null
         if (raw.any { it.isWhitespace() || it.code < 0x20 || it in FORBIDDEN_CHARS }) return null

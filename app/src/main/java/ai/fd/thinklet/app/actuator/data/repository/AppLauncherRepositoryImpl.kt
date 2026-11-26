@@ -4,7 +4,11 @@ import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
 import android.content.Context
 import android.content.Intent
 
-/** アプリ起動リポジトリの実装 PackageManagerを使用して他のアプリケーションを起動 */
+/**
+ * アプリ起動リポジトリの実装
+ *
+ * PackageManagerを使用して他のアプリケーションを起動
+ */
 internal class AppLauncherRepositoryImpl(private val context: Context) : AppLauncherRepository {
     override suspend fun launchApp(packageName: String): Result<Unit> = runCatching {
         val packageManager = context.packageManager

@@ -15,7 +15,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** MCPサーバーのログ出力先 Android の Log に直接依存しないようにして、JVM の単体テストができるようにする。 */
+/**
+ * MCPサーバーのログ出力先
+ *
+ * Android の Log に直接依存しないようにして、JVM の単体テストができるようにする。
+ */
 internal interface McpLogger {
     fun d(message: String)
 
@@ -43,7 +47,7 @@ internal const val PROXIMITY_CHECKER_PACKAGE = "ai.fd.thinklet.app.proximitychec
 /**
  * Actuator のツールを登録した MCP サーバーを作る
  *
- * 各ツールは UseCase を呼び出すだけで、ビジネスロジックは持たない。 ステートレスな通信なので、サーバーからの通知は使わない(listChanged = false)。
+ * 各ツールは UseCase を呼び出すだけで、ビジネスロジックは持たない。ステートレスな通信なので、サーバーからの通知は使わない(listChanged = false)。
  */
 internal fun createActuatorMcpServer(
     volumeUp: VolumeUpUseCase,

@@ -21,6 +21,10 @@ sealed interface ConfigLoadResult {
     /** 読み込めた */
     data class Loaded(val config: ActuatorConfig) : ConfigLoadResult
 
-    /** ファイルはあるが、読めない、または内容が不正 認証を意図した設定が壊れているときに、気づかず認証なしで公開しないよう、サーバーは起動しない */
+    /**
+     * ファイルはあるが、読めない、または内容が不正
+     *
+     * 認証を意図した設定が壊れているときに、気づかず認証なしで公開しないよう、サーバーは起動しない
+     */
     data class Invalid(val reason: String) : ConfigLoadResult
 }

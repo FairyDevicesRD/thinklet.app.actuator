@@ -6,7 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 /**
  * 発話の完了を、発話IDごとに追跡するクラス
  *
- * TextToSpeech のコールバック(onDone / onError / onStop)は binder スレッドから呼ばれる。 発話を依頼した側は [register]
+ * TextToSpeech のコールバック(onDone / onError / onStop)は binder スレッドから呼ばれる。発話を依頼した側は [register]
  * で待ち受けを作り、コールバック側が [complete] / [fail] で結果を通知する。 Android に依存しないので、JVM の単体テストができる。
  */
 internal class UtteranceTracker {
@@ -16,7 +16,11 @@ internal class UtteranceTracker {
     val pendingCount: Int
         get() = pending.size
 
-    /** 発話の待ち受けを登録する 発話を依頼する(TextToSpeech.speak を呼ぶ)前に呼ぶこと。呼んだ後だと、完了の通知を取りこぼす */
+    /**
+     * 発話の待ち受けを登録する
+     *
+     * 発話を依頼する(TextToSpeech.speak を呼ぶ)前に呼ぶこと。呼んだ後だと、完了の通知を取りこぼす
+     */
     fun register(id: String): CompletableDeferred<Result<Unit>> {
         val deferred = CompletableDeferred<Result<Unit>>()
         pending[id] = deferred

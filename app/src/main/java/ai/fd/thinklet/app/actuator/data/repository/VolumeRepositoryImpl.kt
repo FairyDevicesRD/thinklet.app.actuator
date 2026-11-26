@@ -8,11 +8,13 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 
 /**
- * 音量制御リポジトリの実装 THINKLET SDKのVolumeControlを使用して音量を制御
+ * 音量制御リポジトリの実装
  *
- * VolumeControl は、渡された Lifecycle が STARTED の間だけ、音量の変化の受信と音量の同期を行う (ON_START で受信を登録して同期し、ON_STOP
- * で解除する)。 ProcessLifecycleOwner を渡すと、Activity が背面にある間や、サービスだけが再生成されたとき(Activity なし)に、
- * 例外を出さずに何もしなくなる。MCPのツールは Activity と無関係に呼ばれるので、常に STARTED の Lifecycle を渡す。
+ * THINKLET SDKのVolumeControlを使用して音量を制御
+ *
+ * VolumeControl は、渡された Lifecycle が STARTED の間だけ、音量の変化の受信と音量の同期を行う(ON_START で受信を登録して同期し、ON_STOP
+ * で解除する)。 ProcessLifecycleOwner を渡すと、Activity が背面にある間や、サービスだけが再生成されたとき(Activity
+ * なし)に、例外を出さずに何もしなくなる。MCPのツールは Activity と無関係に呼ばれるので、常に STARTED の Lifecycle を渡す。
  */
 internal class VolumeRepositoryImpl(context: Context) : VolumeRepository {
     private val lifecycleOwner = AlwaysStartedLifecycleOwner()

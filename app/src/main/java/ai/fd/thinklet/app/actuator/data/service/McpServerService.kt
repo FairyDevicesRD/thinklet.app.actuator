@@ -16,7 +16,11 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-/** MCPサーバーをフォアグラウンドサービスとして実行するサービス 実装の詳細はMcpServerManagerとRepositoryに委譲 */
+/**
+ * MCPサーバーをフォアグラウンドサービスとして実行するサービス
+ *
+ * 実装の詳細はMcpServerManagerとRepositoryに委譲
+ */
 @AndroidEntryPoint
 class McpServerService : LifecycleService() {
 

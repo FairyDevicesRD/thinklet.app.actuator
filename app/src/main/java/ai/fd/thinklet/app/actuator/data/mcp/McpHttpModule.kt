@@ -29,8 +29,8 @@ internal data class McpAccessConfig(
 /**
  * Actuator の MCP サーバーを、Ktor のアプリケーションに組み込む
  *
- * 通信は Streamable HTTP のステートレス版(POST のみ、応答は JSON)。 ツールは状態を持たないので、セッションの期限切れや上限を気にしなくてよい。 アクセス条件(Host
- * / Origin / トークン)は、ツールを実行する前に検査する。
+ * 通信は Streamable HTTP のステートレス版(POST のみ、応答は JSON)。ツールは状態を持たないので、セッションの期限切れや上限を気にしなくてよい。アクセス条件(Host /
+ * Origin / トークン)は、ツールを実行する前に検査する。
  */
 internal fun Application.actuatorMcpModule(access: McpAccessConfig, serverFactory: () -> Server) {
     installMcpAccessGuard(access)

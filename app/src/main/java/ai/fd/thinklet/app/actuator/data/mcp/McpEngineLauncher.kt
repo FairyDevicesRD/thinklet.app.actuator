@@ -13,9 +13,9 @@ import kotlinx.coroutines.isActive
 /**
  * MCPサーバーのエンジン(Ktor CIO)を起動する
  *
- * 待ち受けの開始に失敗(ポートが使用中など)すると、Ktor の CIO エンジンは、 呼び出し元への例外とは別に、ルートのコルーチンでも例外を投げる。
- * ハンドラーを渡さないと、これが未捕捉の例外になり、Android ではアプリが終了する。 そのため、[onBackgroundError]
- * で受け取り、アプリを落とさずに、失敗として扱えるようにする。
+ * 待ち受けの開始に失敗(ポートが使用中など)すると、Ktor の CIO
+ * エンジンは、呼び出し元への例外とは別に、ルートのコルーチンでも例外を投げる。ハンドラーを渡さないと、これが未捕捉の例外になり、Android
+ * ではアプリが終了する。そのため、[onBackgroundError] で受け取り、アプリを落とさずに、失敗として扱えるようにする。
  *
  * @param scope サーバーの寿命を持つスコープ(SupervisorJob を持つこと。サーバーの失敗で、スコープごと止まらないように)
  * @param port 待ち受けるポート
@@ -71,8 +71,10 @@ internal suspend fun launchMcpEngine(
 }
 
 /**
- * 例外の、一番の原因のメッセージを返す Ktor は、待ち受けの失敗を `JobCancellationException: ... is cancelling` で包むので、
- * そのままでは、利用者に原因(ポートが使用中など)が伝わらない。
+ * 例外の、一番の原因のメッセージを返す
+ *
+ * Ktor は、待ち受けの失敗を `JobCancellationException: ... is cancelling`
+ * で包むので、そのままでは、利用者に原因(ポートが使用中など)が伝わらない。
  */
 internal fun Throwable.rootCauseMessage(): String {
     val root = generateSequence(this) { it.cause }.last()

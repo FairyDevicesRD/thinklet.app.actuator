@@ -27,7 +27,11 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-/** 実際のソケットを使って、エンジンの起動と、起動の失敗を確認する (testApplication はソケットを使わないので、待ち受けの失敗は再現できない) */
+/**
+ * 実際のソケットを使って、エンジンの起動と、起動の失敗を確認する
+ *
+ * (testApplication はソケットを使わないので、待ち受けの失敗は再現できない)
+ */
 class McpEngineLauncherTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
