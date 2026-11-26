@@ -12,7 +12,6 @@ Control the volume of the THINKLET device using the thinklet-actuator-mcp server
 The following MCP tools should be available from the thinklet-actuator-mcp server:
 - `volume_up`: Increase volume by one step
 - `volume_down`: Decrease volume by one step
-- `set_volume`: Set volume to a specific level
 
 ## Instructions
 
@@ -20,17 +19,16 @@ The following MCP tools should be available from the thinklet-actuator-mcp serve
 2. Based on the user's request (following this command), perform the appropriate action:
    - If user wants to increase volume: use `volume_up` tool
    - If user wants to decrease volume: use `volume_down` tool
-   - If user specifies a volume level: use `set_volume` tool with the specified level
+   - Setting a specific volume level is not supported; repeat `volume_up` / `volume_down` instead
 3. Report the result of the operation to the user in Japanese
 
 ## Examples
 
 - `/volume up` - Increase volume by one step
 - `/volume down` - Decrease volume by one step
-- `/volume 5` - Set volume to level 5
 
 ## Notes
 
-- The actuator-mcp server should be running on the THINKLET device (default: http://localhost:9000)
-- Volume levels typically range from 0 (mute) to a maximum level (device-dependent)
+- The actuator-mcp server should be running on the THINKLET device (endpoint: http://<THINKLET device IP>:9000/mcp, or http://localhost:9000/mcp via `adb forward`)
+- The tool reports that the operation was sent; the THINKLET SDK does not report whether the volume actually changed
 - Operations use the THINKLET SDK's audio control functionality

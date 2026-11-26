@@ -33,7 +33,8 @@ The following MCP tool should be available from the thinklet-actuator-mcp server
 
 ## Notes
 
-- The actuator-mcp server should be running on the THINKLET device (default: http://localhost:9000)
+- The actuator-mcp server should be running on the THINKLET device (endpoint: http://<THINKLET device IP>:9000/mcp, or http://localhost:9000/mcp via `adb forward`)
+- Only the proximity checker (`ai.fd.thinklet.app.proximitychecker`) can be launched; arbitrary apps cannot
 - The target application must be installed on the device
 - If the app is already running, it may bring it to the foreground
 - Additional app launch capabilities can be added to the actuator-mcp server

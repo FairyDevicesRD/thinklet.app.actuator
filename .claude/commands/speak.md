@@ -26,12 +26,12 @@ The following MCP tool should be available from the thinklet-actuator-mcp server
 
 ## Technical Details
 
-- Uses Mimi NICT TTS service for Japanese text-to-speech
-- Audio playback: 16kHz, 16-bit, Mono PCM
-- Requires valid Mimi API credentials configured in the actuator app
+- Uses Android's TextToSpeech with the offline Josee TTS engine (`ai.fd.josee.app.tts`), which must be installed on the THINKLET device
+- The tool waits until the speech has finished (up to 45 seconds) before it responds
 
 ## Notes
 
-- The actuator-mcp server should be running on the THINKLET device (default: http://localhost:9000)
-- Best suited for Japanese text, as it uses NICT TTS
-- Text length may be limited by the TTS service
+- The actuator-mcp server should be running on the THINKLET device (endpoint: http://<THINKLET device IP>:9000/mcp, or http://localhost:9000/mcp via `adb forward`)
+- Japanese and English are supported by Josee TTS; best suited for Japanese text
+- Text is limited to 300 characters per call; split longer text into several calls
+- If Josee TTS is not installed, the tool returns an error asking to install it
