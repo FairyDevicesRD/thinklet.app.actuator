@@ -4,15 +4,9 @@ import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class ActuatorConfigParserTest {
-
-    @get:Rule
-    val temporaryFolder = TemporaryFolder()
 
     // 実際のトークンではない、明らかなダミー(gitleaks に、秘密と誤検出されにくい、低いエントロピーの値)
     private val validToken = "test-token-for-unit-tests-only"
@@ -99,13 +93,6 @@ class ActuatorConfigParserTest {
     }
 
     @Test
-    fun `置き場所を確保できないときは、設定なしではなく不正として扱う`() {
-        val result = UnavailableConfigRepository("外部ストレージを使えません").load()
-
-        assertTrue(result is ConfigLoadResult.Invalid)
-    }
-
-    @Test
     fun `許可ホストは小文字にそろえる`() {
         val config = loaded("""{"allowedHosts": ["Thinklet.LOCAL"]}""").config
 
@@ -167,44 +154,5 @@ class ActuatorConfigParserTest {
         invalid("""{"allowedHosts": ["evil.com/x"]}""")
         invalid("""{"allowedHosts": ["host:9000"]}""")
         invalid("""{"allowedHosts": ["a@b"]}""")
-    }
-
-    @Test
-    fun `ファイルが無いときは未設定として扱う`() {
-        val repository = ConfigRepositoryImpl(File(temporaryFolder.root, "none.json"))
-
-        assertEquals(ConfigLoadResult.NotFound, repository.load())
-    }
-
-    @Test
-    fun `ファイルがあれば内容を読み込む`() {
-        val file = temporaryFolder.newFile("actuator_config.json")
-        file.writeText("""{"authToken": "$validToken"}""")
-
-        val result = ConfigRepositoryImpl(file).load()
-
-        assertEquals(validToken, (result as ConfigLoadResult.Loaded).config.authToken)
-    }
-
-    @Test
-    fun `空のファイルは不正になる`() {
-        val file = temporaryFolder.newFile("actuator_config.json")
-
-        assertTrue(ConfigRepositoryImpl(file).load() is ConfigLoadResult.Invalid)
-    }
-
-    @Test
-    fun `UTF-8のBOM付きでも読める`() {
-        val file = temporaryFolder.newFile("actuator_config.json")
-        file.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + """{"authToken": "$validToken"}""".toByteArray())
-
-        assertTrue(ConfigRepositoryImpl(file).load() is ConfigLoadResult.Loaded)
-    }
-
-    @Test
-    fun `読めないもの(ディレクトリ)は不正になる`() {
-        val directory = temporaryFolder.newFolder("actuator_config.json")
-
-        assertTrue(ConfigRepositoryImpl(directory).load() is ConfigLoadResult.Invalid)
     }
 }

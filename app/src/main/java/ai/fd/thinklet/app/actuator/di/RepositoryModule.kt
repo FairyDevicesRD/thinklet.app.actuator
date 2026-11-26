@@ -3,7 +3,6 @@ package ai.fd.thinklet.app.actuator.di
 import ai.fd.thinklet.app.actuator.data.repository.AppLauncherRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.ConfigRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.TtsRepositoryImpl
-import ai.fd.thinklet.app.actuator.data.repository.UnavailableConfigRepository
 import ai.fd.thinklet.app.actuator.data.repository.VolumeRepositoryImpl
 import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
 import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
@@ -15,7 +14,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.io.File
 import javax.inject.Singleton
 
 /**
@@ -54,10 +52,8 @@ object RepositoryModule {
     fun provideConfigRepository(
         @ApplicationContext context: Context
     ): ConfigRepository {
-        val directory = context.getExternalFilesDir(null)
-            ?: return UnavailableConfigRepository(
-                "設定ファイルの置き場所(外部ストレージ)を使えません。端末のストレージの状態を確認してください"
-            )
-        return ConfigRepositoryImpl(File(directory, "actuator_config.json"))
+        // 置き場所は、読み込みのたびに求める(ストレージが、あとから使えなくなっても検出するため)。
+        // 使えないときは null になり、Repository が不正として扱う(認証なしで起動しない)
+        return ConfigRepositoryImpl(directoryProvider = { context.getExternalFilesDir(null) })
     }
 }
