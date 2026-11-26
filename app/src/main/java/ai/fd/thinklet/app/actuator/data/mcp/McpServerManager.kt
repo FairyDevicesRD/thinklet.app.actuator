@@ -19,9 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,8 +41,12 @@ class McpServerManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logger = AndroidMcpLogger()
 
-    // 起動と停止を、順番に実行する(停止の完了前に、同じポートでの起動が始まらないように)
-    private val serverMutex = Mutex()
+    // 起動と停止を、呼ばれた順に、1つずつ実行する。
+    // 停止の直後に起動を呼んでも、停止が終わる(ポートが空く)まで、起動は始まらない
+    private val commands = SerialCommandQueue(
+        scope = scope,
+        onError = { Log.e(TAG, "Unexpected error in a server command", it) }
+    )
 
     // lock で保護する
     private val lock = Any()
@@ -75,9 +77,9 @@ class McpServerManager @Inject constructor(
             ++generation
         }
 
-        scope.launch {
+        commands.submit {
             try {
-                serverMutex.withLock { start(myGeneration) }
+                start(myGeneration)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -159,7 +161,8 @@ class McpServerManager @Inject constructor(
 
     /**
      * MCPサーバーの停止を始める
-     * 停止の完了を待たない(メインスレッドを止めないため)。停止が終わるまで、次の起動は待たされる。
+     * 停止の完了を待たない(メインスレッドを止めないため)。起動と停止は、呼ばれた順に実行されるので、
+     * 停止の直後に [startServer] を呼んでも、停止が終わってから起動する。
      */
     fun stopServer() {
         val engine = synchronized(lock) {
@@ -170,16 +173,14 @@ class McpServerManager @Inject constructor(
             current
         }
         if (engine != null) {
-            scope.launch {
-                serverMutex.withLock {
-                    try {
-                        engine.stopSuspend(1000, 2000)
-                        Log.i(TAG, "MCP server stopped")
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        Log.e(TAG, "Failed to stop MCP server", t)
-                    }
+            commands.submit {
+                try {
+                    engine.stopSuspend(1000, 2000)
+                    Log.i(TAG, "MCP server stopped")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Failed to stop MCP server", t)
                 }
             }
         }
