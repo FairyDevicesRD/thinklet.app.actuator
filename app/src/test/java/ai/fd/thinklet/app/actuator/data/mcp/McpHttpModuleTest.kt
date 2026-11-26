@@ -37,9 +37,28 @@ import org.junit.Test
 
 class McpHttpModuleTest {
 
-    private class Fixture {
+    /** 出力されたログを記録する(レベルと、例外の有無) */
+    private class RecordingMcpLogger : McpLogger {
+        val warnings = mutableListOf<String>()
+        val errors = mutableListOf<Pair<String, Throwable?>>()
+
+        override fun d(message: String) = Unit
+        override fun i(message: String) = Unit
+        override fun w(message: String) {
+            warnings += message
+        }
+
+        override fun e(message: String, throwable: Throwable?) {
+            errors += message to throwable
+        }
+    }
+
+    private class Fixture(
+        val logger: McpLogger = NoopMcpLogger,
+        ttsResult: Result<Unit> = Result.success(Unit)
+    ) {
         val volume = FakeVolumeRepository()
-        val tts = FakeTtsRepository()
+        val tts = FakeTtsRepository(ttsResult)
         val launcher = FakeAppLauncherRepository()
 
         fun createServer() = createActuatorMcpServer(
@@ -48,7 +67,7 @@ class McpHttpModuleTest {
             speakText = SpeakTextUseCase(tts),
             launchApp = LaunchAppUseCase(launcher),
             serverVersion = "test",
-            logger = NoopMcpLogger
+            logger = logger
         )
     }
 
@@ -201,6 +220,34 @@ class McpHttpModuleTest {
 
             assertTrue(result["isError"]!!.jsonPrimitive.boolean)
             assertTrue(fixture.tts.spoken.isEmpty())
+        }
+    }
+
+    @Test
+    fun `入力の検証エラー(長すぎるテキストなど)は、警告の1行で記録し、エラーとスタックトレースは出さない`() {
+        val logger = RecordingMcpLogger()
+        val fixture = Fixture(logger)
+        withMcp(fixture) {
+            val text = "あ".repeat(SpeakTextUseCase.MAX_TEXT_LENGTH + 1)
+            client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"$text"}}""")
+            client.rpc("tools/call", """{"name":"speak_text","arguments":{}}""")
+
+            // 利用者の入力が悪いだけなので、障害としては扱わない
+            assertTrue("エラーとして記録された: ${logger.errors}", logger.errors.isEmpty())
+            assertEquals(2, logger.warnings.size)
+            assertTrue(logger.warnings.any { it.contains("300") })
+        }
+    }
+
+    @Test
+    fun `本当の障害(TTSの失敗など)は、スタックトレースつきのエラーで記録する`() {
+        val logger = RecordingMcpLogger()
+        val fixture = Fixture(logger, Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
+        withMcp(fixture) {
+            client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
+
+            assertEquals(1, logger.errors.size)
+            assertTrue(logger.errors.single().second is IllegalStateException)
         }
     }
 

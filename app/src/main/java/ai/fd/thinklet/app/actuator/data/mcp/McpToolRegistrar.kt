@@ -122,7 +122,13 @@ internal fun createActuatorMcpServer(
             .fold(
                 onSuccess = { textResult("テキストを読み上げました: $text") },
                 onFailure = { e ->
-                    logger.e("speak_text: Failed", e)
+                    // 入力の検証エラー(長すぎるなど)は、利用者の入力が悪いだけ。
+                    // 障害ではないので、警告の 1 行にして、スタックトレースは出さない
+                    if (e is IllegalArgumentException) {
+                        logger.w("speak_text: invalid input: ${e.message}")
+                    } else {
+                        logger.e("speak_text: Failed", e)
+                    }
                     errorResult(e)
                 }
             )
