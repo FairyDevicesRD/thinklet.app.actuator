@@ -235,7 +235,7 @@ class McpHttpModuleTest {
             // 利用者の入力が悪いだけなので、障害としては扱わない
             assertTrue("エラーとして記録された: ${logger.errors}", logger.errors.isEmpty())
             assertEquals(2, logger.warnings.size)
-            assertTrue(logger.warnings.any { it.contains("300") })
+            assertTrue(logger.warnings.any { it.contains(SpeakTextUseCase.MAX_TEXT_LENGTH.toString()) })
         }
     }
 
