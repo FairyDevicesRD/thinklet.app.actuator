@@ -1,0 +1,450 @@
+package ai.fd.thinklet.app.actuator.data.mcp
+
+import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
+import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
+import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
+import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeUpUseCase
+import ai.fd.thinklet.app.actuator.testing.FakeAppLauncherRepository
+import ai.fd.thinklet.app.actuator.testing.FakeTtsRepository
+import ai.fd.thinklet.app.actuator.testing.FakeVolumeRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class McpHttpModuleTest {
+
+    private class Fixture {
+        val volume = FakeVolumeRepository()
+        val tts = FakeTtsRepository()
+        val launcher = FakeAppLauncherRepository()
+
+        fun createServer() = createActuatorMcpServer(
+            volumeUp = VolumeUpUseCase(volume),
+            volumeDown = VolumeDownUseCase(volume),
+            speakText = SpeakTextUseCase(tts),
+            launchApp = LaunchAppUseCase(launcher),
+            serverVersion = "test",
+            logger = NoopMcpLogger
+        )
+    }
+
+    private val token = "0123456789abcdef0123456789abcdef"
+
+    private fun withMcp(
+        fixture: Fixture,
+        access: McpAccessConfig = McpAccessConfig(),
+        block: suspend ApplicationTestBuilder.() -> Unit
+    ) = testApplication {
+        application {
+            actuatorMcpModule(access) { fixture.createServer() }
+        }
+        block()
+    }
+
+    // テストのクライアントは Host ヘッダーを付けない(実際の HTTP/1.1 では必須)ので、明示する。
+    // header() は値を追加してしまうので、置き換えには headers[...] を使う
+    private suspend fun HttpClient.rpc(
+        method: String,
+        params: String = "{}",
+        id: Int = 1,
+        host: String = "localhost",
+        configure: HttpRequestBuilder.() -> Unit = {}
+    ): HttpResponse = post("/mcp") {
+        headers[HttpHeaders.Host] = host
+        header(HttpHeaders.Accept, "application/json, text/event-stream")
+        contentType(ContentType.Application.Json)
+        setBody("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""")
+        configure()
+    }
+
+    private suspend fun HttpResponse.json(): JsonObject =
+        Json.parseToJsonElement(bodyAsText()).jsonObject
+
+    // --- MCP の往復 ---
+
+    @Test
+    fun `initializeで、サーバー名とツール機能を返す`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc(
+                "initialize",
+                """{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}"""
+            )
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            val result = response.json()["result"]!!.jsonObject
+            assertEquals("THINKLET Actuator", result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+            assertNotNull(result["capabilities"]!!.jsonObject["tools"])
+        }
+    }
+
+    @Test
+    fun `tools-listで、4つのツールを返す`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc("tools/list")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            val names = response.json()["result"]!!.jsonObject["tools"]!!.jsonArray
+                .map { it.jsonObject["name"]!!.jsonPrimitive.content }
+            assertEquals(
+                setOf("volume_up", "volume_down", "speak_text", "launch_proximity_checker"),
+                names.toSet()
+            )
+        }
+    }
+
+    @Test
+    fun `volume_upを呼ぶとRepositoryが1回呼ばれる`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(1, fixture.volume.stepUpCalls)
+            assertEquals(0, fixture.volume.stepDownCalls)
+        }
+    }
+
+    @Test
+    fun `volume_downを呼ぶとRepositoryが1回呼ばれる`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            client.rpc("tools/call", """{"name":"volume_down","arguments":{}}""")
+
+            assertEquals(1, fixture.volume.stepDownCalls)
+        }
+    }
+
+    @Test
+    fun `音量の操作が失敗したときは、isErrorで返す`() {
+        val fixture = Fixture()
+        val failing = FakeVolumeRepository(Result.failure(IllegalStateException("音量を変えられません")))
+        testApplication {
+            application {
+                actuatorMcpModule(McpAccessConfig()) {
+                    createActuatorMcpServer(
+                        volumeUp = VolumeUpUseCase(failing),
+                        volumeDown = VolumeDownUseCase(failing),
+                        speakText = SpeakTextUseCase(fixture.tts),
+                        launchApp = LaunchAppUseCase(fixture.launcher),
+                        serverVersion = "test",
+                        logger = NoopMcpLogger
+                    )
+                }
+            }
+
+            val result = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
+                .json()["result"]!!.jsonObject
+
+            assertTrue(result["isError"]!!.jsonPrimitive.boolean)
+            assertTrue(result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("音量を変えられません"))
+        }
+    }
+
+    @Test
+    fun `speak_textは、テキストを読み上げる`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
+                .json()["result"]!!.jsonObject
+
+            assertEquals(listOf("こんにちは"), fixture.tts.spoken)
+            assertTrue(result["isError"]?.jsonPrimitive?.boolean != true)
+        }
+    }
+
+    @Test
+    fun `speak_textは、テキストが無いとisErrorで返し、読み上げない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{}}""")
+                .json()["result"]!!.jsonObject
+
+            assertTrue(result["isError"]!!.jsonPrimitive.boolean)
+            assertTrue(fixture.tts.spoken.isEmpty())
+        }
+    }
+
+    @Test
+    fun `speak_textは、長すぎるテキストをisErrorで返し、読み上げない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val text = "あ".repeat(SpeakTextUseCase.MAX_TEXT_LENGTH + 1)
+            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"$text"}}""")
+                .json()["result"]!!.jsonObject
+
+            assertTrue(result["isError"]!!.jsonPrimitive.boolean)
+            assertTrue(fixture.tts.spoken.isEmpty())
+        }
+    }
+
+    @Test
+    fun `speak_textの失敗は、理由つきのisErrorで返す`() {
+        val fixture = Fixture()
+        val failingTts = FakeTtsRepository(Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
+        testApplication {
+            application {
+                actuatorMcpModule(McpAccessConfig()) {
+                    createActuatorMcpServer(
+                        volumeUp = VolumeUpUseCase(fixture.volume),
+                        volumeDown = VolumeDownUseCase(fixture.volume),
+                        speakText = SpeakTextUseCase(failingTts),
+                        launchApp = LaunchAppUseCase(fixture.launcher),
+                        serverVersion = "test",
+                        logger = NoopMcpLogger
+                    )
+                }
+            }
+
+            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
+                .json()["result"]!!.jsonObject
+
+            assertTrue(result["isError"]!!.jsonPrimitive.boolean)
+            assertTrue(result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("Josee TTS"))
+        }
+    }
+
+    @Test
+    fun `launch_proximity_checkerは、近接センサーのアプリを起動する`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            client.rpc("tools/call", """{"name":"launch_proximity_checker","arguments":{}}""")
+
+            assertEquals(listOf("ai.fd.thinklet.app.proximitychecker"), fixture.launcher.launched)
+        }
+    }
+
+    @Test
+    fun `ステートレスなので、GETとDELETEは405を返す`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.get("/mcp") {
+                headers[HttpHeaders.Host] = "localhost"
+                header(HttpHeaders.Accept, "text/event-stream")
+            }
+
+            assertEquals(HttpStatusCode.MethodNotAllowed, response.status)
+        }
+    }
+
+    @Test
+    fun `SSEの古いエンドポイントは提供しない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.get("/sse") {
+                headers[HttpHeaders.Host] = "localhost"
+                header(HttpHeaders.Accept, "text/event-stream")
+            }
+
+            assertEquals(HttpStatusCode.NotFound, response.status)
+        }
+    }
+
+    // --- 認証 ---
+
+    @Test
+    fun `トークン未設定のときは、認証なしで呼べる`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = null)) {
+            val response = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(1, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `トークン設定時に、ヘッダーが無いと401で、ツールは実行されない`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val response = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+            assertEquals("Bearer", response.headers[HttpHeaders.WWWAuthenticate])
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `トークンが違うと401で、ツールは実行されない`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val response = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
+            }
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `トークンの前方一致や部分一致では通らない`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val prefix = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                header(HttpHeaders.Authorization, "Bearer ${token.dropLast(1)}")
+            }
+            val longer = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                header(HttpHeaders.Authorization, "Bearer ${token}x")
+            }
+
+            assertEquals(HttpStatusCode.Unauthorized, prefix.status)
+            assertEquals(HttpStatusCode.Unauthorized, longer.status)
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `Bearer以外のスキームや、トークンだけのヘッダーは401`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val basic = client.rpc("tools/list") { header(HttpHeaders.Authorization, "Basic $token") }
+            val bare = client.rpc("tools/list") { header(HttpHeaders.Authorization, token) }
+            val empty = client.rpc("tools/list") { header(HttpHeaders.Authorization, "Bearer ") }
+
+            assertEquals(HttpStatusCode.Unauthorized, basic.status)
+            assertEquals(HttpStatusCode.Unauthorized, bare.status)
+            assertEquals(HttpStatusCode.Unauthorized, empty.status)
+        }
+    }
+
+    @Test
+    fun `正しいトークンなら通る(スキーム名は大文字小文字を区別しない)`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val upper = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            val lower = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                header(HttpHeaders.Authorization, "bearer $token")
+            }
+
+            assertEquals(HttpStatusCode.OK, upper.status)
+            assertEquals(HttpStatusCode.OK, lower.status)
+            assertEquals(2, fixture.volume.stepUpCalls)
+        }
+    }
+
+    // --- Host / Origin ---
+
+    @Test
+    fun `外部のドメイン名のHostは403で、ツールは実行されない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc(
+                "tools/call", """{"name":"volume_up","arguments":{}}""",
+                host = "evil.example.com"
+            )
+
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `IPアドレスのHostは通る(端末のIPで接続できる)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc(
+                "tools/call", """{"name":"volume_up","arguments":{}}""",
+                host = "192.168.1.5:9000"
+            )
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(1, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `設定で許可したホスト名は通る`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(allowedHosts = setOf("thinklet.local"))) {
+            val response = client.rpc("tools/list", host = "thinklet.local:9000")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+    }
+
+    @Test
+    fun `外部サイトのOriginは403で、ツールは実行されない(Hostが許可されていても)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc(
+                "tools/call", """{"name":"volume_up","arguments":{}}""",
+                host = "192.168.1.5:9000"
+            ) {
+                header(HttpHeaders.Origin, "https://evil.example.com")
+            }
+
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `localhostのOriginは通る(MCP Inspectorなど)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.rpc("tools/list") { header(HttpHeaders.Origin, "http://localhost:6274") }
+
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+    }
+
+    @Test
+    fun `Hostが拒否されるときは、認証より先に403を返す`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val response = client.rpc("tools/list", host = "evil.example.com")
+
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+        }
+    }
+
+    @Test
+    fun `OPTIONSには、CORSのヘッダーを返さない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.options("/mcp") {
+                headers[HttpHeaders.Host] = "localhost"
+                header(HttpHeaders.Origin, "https://evil.example.com")
+                header(HttpHeaders.AccessControlRequestMethod, "POST")
+            }
+
+            assertTrue(response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
+        }
+    }
+
+    private suspend fun HttpClient.options(
+        path: String,
+        configure: HttpRequestBuilder.() -> Unit
+    ): HttpResponse = request(path) {
+        method = HttpMethod.Options
+        configure()
+    }
+}

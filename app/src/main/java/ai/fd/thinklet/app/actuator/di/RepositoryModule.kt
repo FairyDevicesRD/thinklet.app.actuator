@@ -1,9 +1,11 @@
 package ai.fd.thinklet.app.actuator.di
 
 import ai.fd.thinklet.app.actuator.data.repository.AppLauncherRepositoryImpl
+import ai.fd.thinklet.app.actuator.data.repository.ConfigRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.TtsRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.VolumeRepositoryImpl
 import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
+import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
 import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
 import ai.fd.thinklet.app.actuator.domain.repository.VolumeRepository
 import android.content.Context
@@ -12,6 +14,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 
 /**
@@ -43,5 +46,19 @@ object RepositoryModule {
         @ApplicationContext context: Context
     ): AppLauncherRepository {
         return AppLauncherRepositoryImpl(context)
+    }
+
+    /**
+     * 設定ファイル(actuator_config.json)を読み込む Repository
+     * 置き場所は、アプリ専用の外部ストレージ(adb push で置ける)。
+     * /storage/emulated/0/Android/data/ai.fd.thinklet.app.actuator/files/actuator_config.json
+     */
+    @Provides
+    @Singleton
+    fun provideConfigRepository(
+        @ApplicationContext context: Context
+    ): ConfigRepository {
+        val directory = context.getExternalFilesDir(null) ?: context.filesDir
+        return ConfigRepositoryImpl(File(directory, "actuator_config.json"))
     }
 }

@@ -1,36 +1,51 @@
 package ai.fd.thinklet.app.actuator.data.mcp
 
+import ai.fd.thinklet.app.actuator.BuildConfig
+import ai.fd.thinklet.app.actuator.domain.model.ActuatorConfig
+import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
+import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
+import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
+import ai.fd.thinklet.app.actuator.domain.repository.ServerStatusRepository
 import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeUpUseCase
 import android.util.Log
-import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
-import io.ktor.server.engine.*
-import io.ktor.server.routing.*
-import io.ktor.server.sse.*
-import io.modelcontextprotocol.kotlin.sdk.server.*
-import io.modelcontextprotocol.kotlin.sdk.types.*
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.embeddedServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * MCPサーバーを管理するクラス
- * UseCaseを使用してMCPツールを実装
+ *
+ * 通信は Streamable HTTP(ステートレス)。ツールの登録は [createActuatorMcpServer]、
+ * アクセス条件の検査は [actuatorMcpModule] に任せ、ここでは起動・停止と状態の公開だけを行う。
  */
+@Singleton
 class McpServerManager @Inject constructor(
     private val volumeUpUseCase: VolumeUpUseCase,
     private val volumeDownUseCase: VolumeDownUseCase,
     private val speakTextUseCase: SpeakTextUseCase,
-    private val launchAppUseCase: LaunchAppUseCase
-) {
+    private val launchAppUseCase: LaunchAppUseCase,
+    private val configRepository: ConfigRepository
+) : ServerStatusRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+    private val logger = AndroidMcpLogger()
+
+    private val _status = MutableStateFlow<ServerStatus>(ServerStatus.Stopped)
+    override val status: StateFlow<ServerStatus> = _status.asStateFlow()
+
+    // lock で保護する
     private var serverEngine: EmbeddedServer<*, *>? = null
 
     companion object {
@@ -40,151 +55,121 @@ class McpServerManager @Inject constructor(
 
     /**
      * MCPサーバーを起動する
+     * すでに起動中、または稼働中なら何もしない。結果は [status] で通知する。
      */
     fun startServer() {
-        if (serverEngine != null) {
-            Log.w(TAG, "Server already running")
-            return
+        synchronized(lock) {
+            if (_status.value is ServerStatus.Starting || _status.value is ServerStatus.Running) {
+                Log.w(TAG, "Server already running")
+                return
+            }
+            _status.value = ServerStatus.Starting
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
+            val config = when (val loaded = configRepository.load()) {
+                is ConfigLoadResult.Loaded -> loaded.config
+                ConfigLoadResult.NotFound -> ActuatorConfig()
+                is ConfigLoadResult.Invalid -> {
+                    // 認証を意図した設定が壊れているとき、気づかず認証なしで公開しないよう、起動しない
+                    fail("設定ファイル(actuator_config.json)が不正です: ${loaded.reason}")
+                    return@launch
+                }
+            }
+            val access = McpAccessConfig(
+                authToken = config.authToken,
+                allowedHosts = config.allowedHosts.toSet()
+            )
+            if (access.authToken == null) {
+                Log.w(TAG, "認証なしで起動します。同じネットワークの誰でも、この端末を操作できます。" +
+                    "actuator_config.json に authToken を設定してください")
+            }
+
             try {
-                Log.d(TAG, "Creating embedded server on 0.0.0.0:$SERVER_PORT")
-                serverEngine = embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
-                    install(SSE)
-                    Log.d(TAG, "SSE plugin installed")
-
-                    routing {
-                        Log.d(TAG, "Routing block entered")
-                        mcp {
-                            Log.d(TAG, "mcp block entered")
-                            Server(
-                                serverInfo = Implementation("THINKLET Actuator", "1.0.0"),
-                                options = ServerOptions(
-                                    capabilities = ServerCapabilities(
-                                        tools = ServerCapabilities.Tools(listChanged = true)
-                                    )
-                                )
-                            ) {
-                                Log.i(TAG, "MCP Server initialized (inside Server lambda)")
-
-                                // volume_upツールを登録
-                                Log.d(TAG, "Registering tool: volume_up")
-                                addTool(
-                                    name = "volume_up",
-                                    description = "THINKLETの音量を1段階上げます"
-                                ) { _ ->
-                                    Log.i(TAG, "volume_up tool called")
-                                    runBlocking {
-                                        volumeUpUseCase()
-                                            .onSuccess { Log.d(TAG, "volume_up: Volume increased") }
-                                            .onFailure { e -> Log.e(TAG, "volume_up: Failed", e) }
-                                    }
-                                    CallToolResult(content = listOf(TextContent("音量を1段階上げました")))
-                                }
-                                Log.d(TAG, "Tool registered: volume_up")
-
-                                // volume_downツールを登録
-                                Log.d(TAG, "Registering tool: volume_down")
-                                addTool(
-                                    name = "volume_down",
-                                    description = "THINKLETの音量を1段階下げます"
-                                ) { _ ->
-                                    Log.i(TAG, "volume_down tool called")
-                                    runBlocking {
-                                        volumeDownUseCase()
-                                            .onSuccess { Log.d(TAG, "volume_down: Volume decreased") }
-                                            .onFailure { e -> Log.e(TAG, "volume_down: Failed", e) }
-                                    }
-                                    CallToolResult(content = listOf(TextContent("音量を1段階下げました")))
-                                }
-                                Log.d(TAG, "Tool registered: volume_down")
-
-                                // speak_textツールを登録
-                                Log.d(TAG, "Registering tool: speak_text")
-                                addTool(
-                                    name = "speak_text",
-                                    description = "指定されたテキストを音声で読み上げます。パラメータ: text (string)",
-                                    inputSchema = ToolSchema(
-                                        properties = buildJsonObject {
-                                            put("text", buildJsonObject {
-                                                put("type", "string")
-                                                put("description", "読み上げるテキスト")
-                                            })
-                                        },
-                                        required = listOf("text")
-                                    )
-                                ) { request ->
-                                    Log.i(TAG, "speak_text tool called")
-                                    val text = request.arguments?.get("text")?.jsonPrimitive?.content
-
-                                    if (text.isNullOrEmpty()) {
-                                        Log.w(TAG, "speak_text: Text is null or empty")
-                                        return@addTool CallToolResult(
-                                            content = listOf(TextContent("エラー: テキストが指定されていません")),
-                                            isError = true
-                                        )
-                                    }
-
-                                    val result = runBlocking { speakTextUseCase(text) }
-                                    result
-                                        .onSuccess { Log.d(TAG, "speak_text: Success") }
-                                        .onFailure { e ->
-                                            Log.e(TAG, "speak_text: Failed", e)
-                                            return@addTool CallToolResult(
-                                                content = listOf(TextContent("エラー: ${e.message}")),
-                                                isError = true
-                                            )
-                                        }
-
-                                    CallToolResult(content = listOf(TextContent("テキストを読み上げました: $text")))
-                                }
-                                Log.d(TAG, "Tool registered: speak_text")
-
-                                // launch_proximity_checkerツールを登録
-                                Log.d(TAG, "Registering tool: launch_proximity_checker")
-                                addTool(
-                                    name = "launch_proximity_checker",
-                                    description = "近接センサーチェッカーアプリを起動します"
-                                ) { _ ->
-                                    Log.i(TAG, "launch_proximity_checker tool called")
-                                    val result = runBlocking {
-                                        launchAppUseCase("ai.fd.thinklet.app.proximitychecker")
-                                    }
-                                    result
-                                        .onSuccess { Log.d(TAG, "launch_proximity_checker: Success") }
-                                        .onFailure { e ->
-                                            Log.e(TAG, "launch_proximity_checker: Failed", e)
-                                            return@addTool CallToolResult(
-                                                content = listOf(TextContent("エラー: ${e.message}")),
-                                                isError = true
-                                            )
-                                        }
-
-                                    CallToolResult(content = listOf(TextContent("近接センサーチェッカーアプリを起動しました")))
-                                }
-                                Log.d(TAG, "Tool registered: launch_proximity_checker")
-
-                                Log.i(TAG, "All tools registered (4 tools)")
-                            }
-                        }
+                val engine = embeddedServer(CIO, host = "0.0.0.0", port = SERVER_PORT) {
+                    actuatorMcpModule(access) {
+                        createActuatorMcpServer(
+                            volumeUp = volumeUpUseCase,
+                            volumeDown = volumeDownUseCase,
+                            speakText = speakTextUseCase,
+                            launchApp = launchAppUseCase,
+                            serverVersion = BuildConfig.VERSION_NAME,
+                            logger = logger
+                        )
                     }
-                    Log.i(TAG, "Starting Ktor server...")
-                }.start(wait = true)
-                Log.i(TAG, "MCP Server started successfully on port $SERVER_PORT")
+                }
+                // 待ち受けの開始に失敗(ポートが使用中など)すると、ここで例外になる
+                engine.start(wait = false)
+
+                val keep = synchronized(lock) {
+                    // 起動中に stopServer() が呼ばれていたら、起動したサーバーは捨てる
+                    if (_status.value is ServerStatus.Starting) {
+                        serverEngine = engine
+                        _status.value = ServerStatus.Running(authEnabled = access.authToken != null)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (keep) {
+                    Log.i(TAG, "listening on port $SERVER_PORT, path $MCP_PATH, auth=${if (access.authToken != null) "on" else "off"}")
+                } else {
+                    engine.stop(1000, 2000)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start MCP server", e)
+                fail("ポート${SERVER_PORT}で待ち受けを開始できませんでした: ${e.message}")
             }
         }
     }
 
     /**
      * MCPサーバーを停止する
+     * 停止の完了を待たない(メインスレッドを止めないため)。
      */
     fun stopServer() {
-        serverEngine?.stop(1000, 2000)
-        serverEngine = null
-        Log.i(TAG, "MCP server stopped")
+        val engine = synchronized(lock) {
+            val current = serverEngine
+            serverEngine = null
+            _status.value = ServerStatus.Stopped
+            current
+        }
+        if (engine != null) {
+            scope.launch {
+                try {
+                    engine.stop(1000, 2000)
+                    Log.i(TAG, "MCP server stopped")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to stop MCP server", e)
+                }
+            }
+        }
     }
 
+    private fun fail(reason: String) {
+        Log.e(TAG, reason)
+        synchronized(lock) {
+            serverEngine = null
+            _status.value = ServerStatus.Failed(reason)
+        }
+    }
+
+    /** Android の Log に出力する [McpLogger] */
+    private class AndroidMcpLogger : McpLogger {
+        override fun d(message: String) {
+            Log.d(TAG, message)
+        }
+
+        override fun i(message: String) {
+            Log.i(TAG, message)
+        }
+
+        override fun w(message: String) {
+            Log.w(TAG, message)
+        }
+
+        override fun e(message: String, throwable: Throwable?) {
+            Log.e(TAG, message, throwable)
+        }
+    }
 }
