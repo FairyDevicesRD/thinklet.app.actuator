@@ -4,23 +4,19 @@ import ai.fd.thinklet.app.actuator.domain.usecase.server.ObserveServerStatusUseC
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.Inet4Address
-import java.net.NetworkInterface
-import javax.inject.Inject
 
-/**
- * MainActivityのViewModel
- * MCPサーバーの状態を管理
- */
+/** MainActivityのViewModel MCPサーバーの状態を管理 */
 @HiltViewModel
-class MainViewModel @Inject constructor(
-    observeServerStatus: ObserveServerStatusUseCase
-) : ViewModel() {
+class MainViewModel @Inject constructor(observeServerStatus: ObserveServerStatusUseCase) :
+    ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()

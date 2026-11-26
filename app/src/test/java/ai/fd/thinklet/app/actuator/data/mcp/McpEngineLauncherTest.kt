@@ -7,6 +7,11 @@ import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeUpUseCase
 import ai.fd.thinklet.app.actuator.testing.FakeAppLauncherRepository
 import ai.fd.thinklet.app.actuator.testing.FakeTtsRepository
 import ai.fd.thinklet.app.actuator.testing.FakeVolumeRepository
+import java.net.BindException
+import java.net.HttpURLConnection
+import java.net.ServerSocket
+import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,16 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.net.BindException
-import java.net.HttpURLConnection
-import java.net.ServerSocket
-import java.net.URL
-import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * 実際のソケットを使って、エンジンの起動と、起動の失敗を確認する
- * (testApplication はソケットを使わないので、待ち受けの失敗は再現できない)
- */
+/** 実際のソケットを使って、エンジンの起動と、起動の失敗を確認する (testApplication はソケットを使わないので、待ち受けの失敗は再現できない) */
 class McpEngineLauncherTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -52,14 +49,15 @@ class McpEngineLauncherTest {
         scope.cancel()
     }
 
-    private fun createServer() = createActuatorMcpServer(
-        volumeUp = VolumeUpUseCase(fixture),
-        volumeDown = VolumeDownUseCase(fixture),
-        speakText = SpeakTextUseCase(FakeTtsRepository()),
-        launchApp = LaunchAppUseCase(FakeAppLauncherRepository()),
-        serverVersion = "test",
-        logger = NoopMcpLogger
-    )
+    private fun createServer() =
+        createActuatorMcpServer(
+            volumeUp = VolumeUpUseCase(fixture),
+            volumeDown = VolumeDownUseCase(fixture),
+            speakText = SpeakTextUseCase(FakeTtsRepository()),
+            launchApp = LaunchAppUseCase(FakeAppLauncherRepository()),
+            serverVersion = "test",
+            logger = NoopMcpLogger,
+        )
 
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
@@ -82,20 +80,22 @@ class McpEngineLauncherTest {
     @Test
     fun `実際のソケットで起動し、ツールを呼べる`() = runBlocking {
         val port = freePort()
-        val engine = launchMcpEngine(
-            scope = scope,
-            port = port,
-            host = "127.0.0.1",
-            access = McpAccessConfig(),
-            serverFactory = ::createServer,
-            onBackgroundError = { backgroundErrors += it }
-        )
+        val engine =
+            launchMcpEngine(
+                scope = scope,
+                port = port,
+                host = "127.0.0.1",
+                access = McpAccessConfig(),
+                serverFactory = ::createServer,
+                onBackgroundError = { backgroundErrors += it },
+            )
 
         try {
-            val (code, body) = post(
-                port,
-                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}"""
-            )
+            val (code, body) =
+                post(
+                    port,
+                    """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}""",
+                )
 
             assertEquals(200, code)
             assertTrue(body.contains("\"result\""))
@@ -109,21 +109,23 @@ class McpEngineLauncherTest {
     @Test
     fun `実際のソケットでも、トークンが無いと401でツールは実行されない`() = runBlocking {
         val port = freePort()
-        val engine = launchMcpEngine(
-            scope = scope,
-            port = port,
-            host = "127.0.0.1",
-            // 実際のトークンではない、明らかなダミー
-            access = McpAccessConfig(authToken = "test-token-for-unit-tests-only"),
-            serverFactory = ::createServer,
-            onBackgroundError = { backgroundErrors += it }
-        )
+        val engine =
+            launchMcpEngine(
+                scope = scope,
+                port = port,
+                host = "127.0.0.1",
+                // 実際のトークンではない、明らかなダミー
+                access = McpAccessConfig(authToken = "test-token-for-unit-tests-only"),
+                serverFactory = ::createServer,
+                onBackgroundError = { backgroundErrors += it },
+            )
 
         try {
-            val (code, _) = post(
-                port,
-                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}"""
-            )
+            val (code, _) =
+                post(
+                    port,
+                    """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}""",
+                )
 
             assertEquals(401, code)
             assertEquals(0, fixture.stepUpCalls)
@@ -144,7 +146,7 @@ class McpEngineLauncherTest {
                     host = "0.0.0.0",
                     access = McpAccessConfig(),
                     serverFactory = ::createServer,
-                    onBackgroundError = { backgroundErrors += it }
+                    onBackgroundError = { backgroundErrors += it },
                 )
                 fail("ポートが使用中なので、起動は失敗するはず")
             } catch (e: Throwable) {
@@ -180,23 +182,27 @@ class McpEngineLauncherTest {
                     host = "0.0.0.0",
                     access = McpAccessConfig(),
                     serverFactory = ::createServer,
-                    onBackgroundError = { backgroundErrors += it }
+                    onBackgroundError = { backgroundErrors += it },
                 )
             }
         }
 
         val port = freePort()
-        val engine = launchMcpEngine(
-            scope = scope,
-            port = port,
-            host = "127.0.0.1",
-            access = McpAccessConfig(),
-            serverFactory = ::createServer,
-            onBackgroundError = { backgroundErrors += it }
-        )
+        val engine =
+            launchMcpEngine(
+                scope = scope,
+                port = port,
+                host = "127.0.0.1",
+                access = McpAccessConfig(),
+                serverFactory = ::createServer,
+                onBackgroundError = { backgroundErrors += it },
+            )
 
         try {
-            assertEquals(200, post(port, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""").first)
+            assertEquals(
+                200,
+                post(port, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""").first,
+            )
         } finally {
             engine.stopSuspend(0, 0)
         }
@@ -204,7 +210,11 @@ class McpEngineLauncherTest {
 
     @Test
     fun `rootCauseMessageは、原因の連鎖の最後のメッセージを返す`() {
-        val error = IllegalStateException("外側", IllegalArgumentException("中", BindException("Address already in use")))
+        val error =
+            IllegalStateException(
+                "外側",
+                IllegalArgumentException("中", BindException("Address already in use")),
+            )
 
         assertEquals("Address already in use", error.rootCauseMessage())
     }

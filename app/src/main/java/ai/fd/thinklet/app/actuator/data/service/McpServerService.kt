@@ -13,21 +13,16 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
-/**
- * MCPサーバーをフォアグラウンドサービスとして実行するサービス
- * 実装の詳細はMcpServerManagerとRepositoryに委譲
- */
+/** MCPサーバーをフォアグラウンドサービスとして実行するサービス 実装の詳細はMcpServerManagerとRepositoryに委譲 */
 @AndroidEntryPoint
 class McpServerService : LifecycleService() {
 
-    @Inject
-    lateinit var mcpServerManager: McpServerManager
+    @Inject lateinit var mcpServerManager: McpServerManager
 
-    @Inject
-    lateinit var ttsRepository: TtsRepository
+    @Inject lateinit var ttsRepository: TtsRepository
 
     private val CHANNEL_ID = "McpServerServiceChannel"
 
@@ -65,13 +60,14 @@ class McpServerService : LifecycleService() {
     }
 
     private fun createNotification(): Notification {
-        val stopIntent = Intent(this, McpServerService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            this, 0, stopIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val stopIntent = Intent(this, McpServerService::class.java).apply { action = ACTION_STOP }
+        val stopPendingIntent =
+            PendingIntent.getService(
+                this,
+                0,
+                stopIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("MCP Server")
@@ -83,24 +79,22 @@ class McpServerService : LifecycleService() {
     }
 
     private fun createNotificationChannel() {
-        val serviceChannel = NotificationChannel(
-            CHANNEL_ID,
-            "MCP Server Channel",
-            NotificationManager.IMPORTANCE_DEFAULT
-        )
+        val serviceChannel =
+            NotificationChannel(
+                CHANNEL_ID,
+                "MCP Server Channel",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(serviceChannel)
     }
 
     private fun initializeTtsService() {
         lifecycleScope.launch {
-            ttsRepository.initialize()
-                .onSuccess {
-                    Log.i(TAG, "TTS service initialized successfully")
-                }
-                .onFailure { e ->
-                    Log.e(TAG, "Failed to initialize TTS service", e)
-                }
+            ttsRepository
+                .initialize()
+                .onSuccess { Log.i(TAG, "TTS service initialized successfully") }
+                .onFailure { e -> Log.e(TAG, "Failed to initialize TTS service", e) }
         }
     }
 

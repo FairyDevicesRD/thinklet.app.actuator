@@ -5,10 +5,10 @@ import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 /**
  * Android 標準の TextToSpeech で、読み上げエンジンを作る
@@ -17,52 +17,56 @@ import java.util.Locale
  *
  * **Josee TTS が入っていないとき**は、Android が、端末の既定のエンジンに切り替える。
  * 既定のエンジンが日本語に対応していれば、そのエンジンで読み上げる(対応していなければ、導入を促すエラーにする)。
- * そのエンジンは、ネットワークを使って合成することがある。オフラインで動くのは、Josee を使うときだけ。
- * 黙って切り替わらないよう、使うエンジンの名前を、警告のログに出す。
+ * そのエンジンは、ネットワークを使って合成することがある。オフラインで動くのは、Josee を使うときだけ。 黙って切り替わらないよう、使うエンジンの名前を、警告のログに出す。
  */
-internal class AndroidTtsEngineFactory(
-    private val context: Context
-) : TtsEngineFactory {
+internal class AndroidTtsEngineFactory(private val context: Context) : TtsEngineFactory {
 
     override suspend fun create(tracker: UtteranceTracker): TtsEngine {
         // OnInitListener は、コンストラクタの中で同期的に呼ばれることがある。
         // リスナーの中では engine に触れず、結果を受け取るだけにする。
         val initStatus = CompletableDeferred<Int>()
-        val tts = TextToSpeech(
-            context.applicationContext,
-            { status -> initStatus.complete(status) },
-            JOSEE_ENGINE
-        )
+        val tts =
+            TextToSpeech(
+                context.applicationContext,
+                { status -> initStatus.complete(status) },
+                JOSEE_ENGINE,
+            )
 
-        val status = try {
-            withTimeoutOrNull(INIT_TIMEOUT_MS) { initStatus.await() }
-        } catch (e: CancellationException) {
-            tts.shutdown()
-            throw e
-        }
+        val status =
+            try {
+                withTimeoutOrNull(INIT_TIMEOUT_MS) { initStatus.await() }
+            } catch (e: CancellationException) {
+                tts.shutdown()
+                throw e
+            }
         if (status == null) {
             tts.shutdown()
             throw IllegalStateException("TTSエンジンの初期化が${INIT_TIMEOUT_MS / 1000}秒以内に終わりませんでした")
         }
 
         if (status != TextToSpeech.SUCCESS) {
-            val message = if (isJoseeInstalled(tts)) {
-                "TTSエンジン(Josee TTS)を初期化できませんでした"
-            } else {
-                notInstalledMessage()
-            }
+            val message =
+                if (isJoseeInstalled(tts)) {
+                    "TTSエンジン(Josee TTS)を初期化できませんでした"
+                } else {
+                    notInstalledMessage()
+                }
             tts.shutdown()
             throw IllegalStateException(message)
         }
 
         val language = tts.setLanguage(Locale.JAPANESE)
-        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+        if (
+            language == TextToSpeech.LANG_MISSING_DATA ||
+                language == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
             // Josee が未導入で、既定のエンジン(THINKLET では Pico など)が日本語に対応していないと、ここで失敗する
-            val message = if (isJoseeInstalled(tts)) {
-                "TTSエンジン(Josee TTS)で日本語を使えません"
-            } else {
-                notInstalledMessage()
-            }
+            val message =
+                if (isJoseeInstalled(tts)) {
+                    "TTSエンジン(Josee TTS)で日本語を使えません"
+                } else {
+                    notInstalledMessage()
+                }
             tts.shutdown()
             throw IllegalStateException(message)
         }
@@ -71,7 +75,7 @@ internal class AndroidTtsEngineFactory(
             Log.w(
                 TAG,
                 "Josee TTS is not installed; using the device's default TTS engine (${tts.defaultEngine}). " +
-                    "It may use the network. Install Josee TTS ($JOSEE_ENGINE) for offline speech."
+                    "It may use the network. Install Josee TTS ($JOSEE_ENGINE) for offline speech.",
             )
         }
 
@@ -94,7 +98,8 @@ internal class AndroidTtsEngineFactory(
         "日本語のTTSエンジンが見つかりません。Josee TTS($JOSEE_ENGINE)をインストールしてください"
 
     /** 読み上げの完了を [UtteranceTracker] に通知する(binder スレッドから呼ばれる) */
-    private class ProgressListener(private val tracker: UtteranceTracker) : UtteranceProgressListener() {
+    private class ProgressListener(private val tracker: UtteranceTracker) :
+        UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) = Unit
 
         override fun onDone(utteranceId: String?) {

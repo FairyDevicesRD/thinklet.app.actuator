@@ -10,15 +10,17 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpeakTextUseCaseTest {
 
-    private class FakeTtsRepository(
-        private val result: Result<Unit> = Result.success(Unit)
-    ) : TtsRepository {
+    private class FakeTtsRepository(private val result: Result<Unit> = Result.success(Unit)) :
+        TtsRepository {
         val spoken = mutableListOf<String>()
+
         override suspend fun initialize(): Result<Unit> = Result.success(Unit)
+
         override suspend fun speak(text: String): Result<Unit> {
             spoken += text
             return result
         }
+
         override fun release() = Unit
     }
 

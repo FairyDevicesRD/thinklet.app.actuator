@@ -10,12 +10,10 @@ package ai.fd.thinklet.app.actuator.domain.model
  */
 data class ActuatorConfig(
     val authToken: String? = null,
-    val allowedHosts: List<String> = emptyList()
+    val allowedHosts: List<String> = emptyList(),
 )
 
-/**
- * 設定ファイルの読み込み結果
- */
+/** 設定ファイルの読み込み結果 */
 sealed interface ConfigLoadResult {
     /** 設定ファイルが無い。設定なし(認証なし)として扱う */
     data object NotFound : ConfigLoadResult
@@ -23,9 +21,6 @@ sealed interface ConfigLoadResult {
     /** 読み込めた */
     data class Loaded(val config: ActuatorConfig) : ConfigLoadResult
 
-    /**
-     * ファイルはあるが、読めない、または内容が不正
-     * 認証を意図した設定が壊れているときに、気づかず認証なしで公開しないよう、サーバーは起動しない
-     */
+    /** ファイルはあるが、読めない、または内容が不正 認証を意図した設定が壊れているときに、気づかず認証なしで公開しないよう、サーバーは起動しない */
     data class Invalid(val reason: String) : ConfigLoadResult
 }

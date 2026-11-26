@@ -13,10 +13,9 @@ import kotlinx.coroutines.isActive
 /**
  * MCPサーバーのエンジン(Ktor CIO)を起動する
  *
- * 待ち受けの開始に失敗(ポートが使用中など)すると、Ktor の CIO エンジンは、
- * 呼び出し元への例外とは別に、ルートのコルーチンでも例外を投げる。
- * ハンドラーを渡さないと、これが未捕捉の例外になり、Android ではアプリが終了する。
- * そのため、[onBackgroundError] で受け取り、アプリを落とさずに、失敗として扱えるようにする。
+ * 待ち受けの開始に失敗(ポートが使用中など)すると、Ktor の CIO エンジンは、 呼び出し元への例外とは別に、ルートのコルーチンでも例外を投げる。
+ * ハンドラーを渡さないと、これが未捕捉の例外になり、Android ではアプリが終了する。 そのため、[onBackgroundError]
+ * で受け取り、アプリを落とさずに、失敗として扱えるようにする。
  *
  * @param scope サーバーの寿命を持つスコープ(SupervisorJob を持つこと。サーバーの失敗で、スコープごと止まらないように)
  * @param port 待ち受けるポート
@@ -31,19 +30,20 @@ internal suspend fun launchMcpEngine(
     access: McpAccessConfig,
     serverFactory: () -> Server,
     onBackgroundError: (Throwable) -> Unit,
-    logger: McpLogger = NoopMcpLogger
+    logger: McpLogger = NoopMcpLogger,
 ): EmbeddedServer<*, *> {
     val handler = CoroutineExceptionHandler { _, throwable -> onBackgroundError(throwable) }
     // scope の拡張関数。サーバーの親のコルーチンのコンテキストに、ハンドラーを渡す
-    val engine = scope.embeddedServer(
-        factory = CIO,
-        port = port,
-        host = host,
-        watchPaths = emptyList(),
-        parentCoroutineContext = handler
-    ) {
-        actuatorMcpModule(access, serverFactory)
-    }
+    val engine =
+        scope.embeddedServer(
+            factory = CIO,
+            port = port,
+            host = host,
+            watchPaths = emptyList(),
+            parentCoroutineContext = handler,
+        ) {
+            actuatorMcpModule(access, serverFactory)
+        }
 
     try {
         logger.d("launchMcpEngine: starting on $host:$port")
@@ -51,7 +51,9 @@ internal suspend fun launchMcpEngine(
         engine.startSuspend(wait = false)
         logger.d("launchMcpEngine: started")
     } catch (t: Throwable) {
-        logger.d("launchMcpEngine: start failed (${t.javaClass.simpleName}); stopping the half-started engine")
+        logger.d(
+            "launchMcpEngine: start failed (${t.javaClass.simpleName}); stopping the half-started engine"
+        )
         // 起動の途中のセレクターやスレッドを残さない
         runCatching { engine.stop(0, 0) }
         logger.d("launchMcpEngine: half-started engine stopped")
@@ -69,8 +71,7 @@ internal suspend fun launchMcpEngine(
 }
 
 /**
- * 例外の、一番の原因のメッセージを返す
- * Ktor は、待ち受けの失敗を `JobCancellationException: ... is cancelling` で包むので、
+ * 例外の、一番の原因のメッセージを返す Ktor は、待ち受けの失敗を `JobCancellationException: ... is cancelling` で包むので、
  * そのままでは、利用者に原因(ポートが使用中など)が伝わらない。
  */
 internal fun Throwable.rootCauseMessage(): String {

@@ -43,7 +43,9 @@ class McpHttpModuleTest {
         val errors = mutableListOf<Pair<String, Throwable?>>()
 
         override fun d(message: String) = Unit
+
         override fun i(message: String) = Unit
+
         override fun w(message: String) {
             warnings += message
         }
@@ -55,20 +57,21 @@ class McpHttpModuleTest {
 
     private class Fixture(
         val logger: McpLogger = NoopMcpLogger,
-        ttsResult: Result<Unit> = Result.success(Unit)
+        ttsResult: Result<Unit> = Result.success(Unit),
     ) {
         val volume = FakeVolumeRepository()
         val tts = FakeTtsRepository(ttsResult)
         val launcher = FakeAppLauncherRepository()
 
-        fun createServer() = createActuatorMcpServer(
-            volumeUp = VolumeUpUseCase(volume),
-            volumeDown = VolumeDownUseCase(volume),
-            speakText = SpeakTextUseCase(tts),
-            launchApp = LaunchAppUseCase(launcher),
-            serverVersion = "test",
-            logger = logger
-        )
+        fun createServer() =
+            createActuatorMcpServer(
+                volumeUp = VolumeUpUseCase(volume),
+                volumeDown = VolumeDownUseCase(volume),
+                speakText = SpeakTextUseCase(tts),
+                launchApp = LaunchAppUseCase(launcher),
+                serverVersion = "test",
+                logger = logger,
+            )
     }
 
     // 実際のトークンではない、明らかなダミー
@@ -77,11 +80,9 @@ class McpHttpModuleTest {
     private fun withMcp(
         fixture: Fixture,
         access: McpAccessConfig = McpAccessConfig(),
-        block: suspend ApplicationTestBuilder.() -> Unit
+        block: suspend ApplicationTestBuilder.() -> Unit,
     ) = testApplication {
-        application {
-            actuatorMcpModule(access) { fixture.createServer() }
-        }
+        application { actuatorMcpModule(access) { fixture.createServer() } }
         block()
     }
 
@@ -92,14 +93,15 @@ class McpHttpModuleTest {
         params: String = "{}",
         id: Int = 1,
         host: String = "localhost",
-        configure: HttpRequestBuilder.() -> Unit = {}
-    ): HttpResponse = post("/mcp") {
-        headers[HttpHeaders.Host] = host
-        header(HttpHeaders.Accept, "application/json, text/event-stream")
-        contentType(ContentType.Application.Json)
-        setBody("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""")
-        configure()
-    }
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse =
+        post("/mcp") {
+            headers[HttpHeaders.Host] = host
+            header(HttpHeaders.Accept, "application/json, text/event-stream")
+            contentType(ContentType.Application.Json)
+            setBody("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""")
+            configure()
+        }
 
     private suspend fun HttpResponse.json(): JsonObject =
         Json.parseToJsonElement(bodyAsText()).jsonObject
@@ -110,14 +112,18 @@ class McpHttpModuleTest {
     fun `initializeで、サーバー名とツール機能を返す`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.rpc(
-                "initialize",
-                """{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}"""
-            )
+            val response =
+                client.rpc(
+                    "initialize",
+                    """{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""",
+                )
 
             assertEquals(HttpStatusCode.OK, response.status)
             val result = response.json()["result"]!!.jsonObject
-            assertEquals("THINKLET Actuator", result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+            assertEquals(
+                "THINKLET Actuator",
+                result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content,
+            )
             assertNotNull(result["capabilities"]!!.jsonObject["tools"])
         }
     }
@@ -129,11 +135,13 @@ class McpHttpModuleTest {
             val response = client.rpc("tools/list")
 
             assertEquals(HttpStatusCode.OK, response.status)
-            val names = response.json()["result"]!!.jsonObject["tools"]!!.jsonArray
-                .map { it.jsonObject["name"]!!.jsonPrimitive.content }
+            val names =
+                response.json()["result"]!!.jsonObject["tools"]!!.jsonArray.map {
+                    it.jsonObject["name"]!!.jsonPrimitive.content
+                }
             assertEquals(
                 setOf("volume_up", "volume_down", "speak_text", "launch_proximity_checker"),
-                names.toSet()
+                names.toSet(),
             )
         }
     }
@@ -173,16 +181,26 @@ class McpHttpModuleTest {
                         speakText = SpeakTextUseCase(fixture.tts),
                         launchApp = LaunchAppUseCase(fixture.launcher),
                         serverVersion = "test",
-                        logger = NoopMcpLogger
+                        logger = NoopMcpLogger,
                     )
                 }
             }
 
-            val result = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
-                .json()["result"]!!.jsonObject
+            val result =
+                client
+                    .rpc("tools/call", """{"name":"volume_up","arguments":{}}""")
+                    .json()["result"]!!
+                    .jsonObject
 
             assertTrue(result["isError"]!!.jsonPrimitive.boolean)
-            assertTrue(result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("音量を変えられません"))
+            assertTrue(
+                result["content"]!!
+                    .jsonArray[0]
+                    .jsonObject["text"]!!
+                    .jsonPrimitive
+                    .content
+                    .contains("音量を変えられません")
+            )
         }
     }
 
@@ -190,8 +208,11 @@ class McpHttpModuleTest {
     fun `speak_textは、テキストを読み上げる`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
-                .json()["result"]!!.jsonObject
+            val result =
+                client
+                    .rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
+                    .json()["result"]!!
+                    .jsonObject
 
             assertEquals(listOf("こんにちは"), fixture.tts.spoken)
             assertTrue(result["isError"]?.jsonPrimitive?.boolean != true)
@@ -202,8 +223,11 @@ class McpHttpModuleTest {
     fun `speak_textは、テキストが無いとisErrorで返し、読み上げない`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{}}""")
-                .json()["result"]!!.jsonObject
+            val result =
+                client
+                    .rpc("tools/call", """{"name":"speak_text","arguments":{}}""")
+                    .json()["result"]!!
+                    .jsonObject
 
             assertTrue(result["isError"]!!.jsonPrimitive.boolean)
             assertTrue(fixture.tts.spoken.isEmpty())
@@ -215,8 +239,11 @@ class McpHttpModuleTest {
         val fixture = Fixture()
         withMcp(fixture) {
             val text = "あ".repeat(SpeakTextUseCase.MAX_TEXT_LENGTH + 1)
-            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"$text"}}""")
-                .json()["result"]!!.jsonObject
+            val result =
+                client
+                    .rpc("tools/call", """{"name":"speak_text","arguments":{"text":"$text"}}""")
+                    .json()["result"]!!
+                    .jsonObject
 
             assertTrue(result["isError"]!!.jsonPrimitive.boolean)
             assertTrue(fixture.tts.spoken.isEmpty())
@@ -235,14 +262,17 @@ class McpHttpModuleTest {
             // 利用者の入力が悪いだけなので、障害としては扱わない
             assertTrue("エラーとして記録された: ${logger.errors}", logger.errors.isEmpty())
             assertEquals(2, logger.warnings.size)
-            assertTrue(logger.warnings.any { it.contains(SpeakTextUseCase.MAX_TEXT_LENGTH.toString()) })
+            assertTrue(
+                logger.warnings.any { it.contains(SpeakTextUseCase.MAX_TEXT_LENGTH.toString()) }
+            )
         }
     }
 
     @Test
     fun `本当の障害(TTSの失敗など)は、スタックトレースつきのエラーで記録する`() {
         val logger = RecordingMcpLogger()
-        val fixture = Fixture(logger, Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
+        val fixture =
+            Fixture(logger, Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
         withMcp(fixture) {
             client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
 
@@ -254,7 +284,8 @@ class McpHttpModuleTest {
     @Test
     fun `speak_textの失敗は、理由つきのisErrorで返す`() {
         val fixture = Fixture()
-        val failingTts = FakeTtsRepository(Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
+        val failingTts =
+            FakeTtsRepository(Result.failure(IllegalStateException("Josee TTSをインストールしてください")))
         testApplication {
             application {
                 actuatorMcpModule(McpAccessConfig()) {
@@ -264,16 +295,26 @@ class McpHttpModuleTest {
                         speakText = SpeakTextUseCase(failingTts),
                         launchApp = LaunchAppUseCase(fixture.launcher),
                         serverVersion = "test",
-                        logger = NoopMcpLogger
+                        logger = NoopMcpLogger,
                     )
                 }
             }
 
-            val result = client.rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
-                .json()["result"]!!.jsonObject
+            val result =
+                client
+                    .rpc("tools/call", """{"name":"speak_text","arguments":{"text":"こんにちは"}}""")
+                    .json()["result"]!!
+                    .jsonObject
 
             assertTrue(result["isError"]!!.jsonPrimitive.boolean)
-            assertTrue(result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("Josee TTS"))
+            assertTrue(
+                result["content"]!!
+                    .jsonArray[0]
+                    .jsonObject["text"]!!
+                    .jsonPrimitive
+                    .content
+                    .contains("Josee TTS")
+            )
         }
     }
 
@@ -291,13 +332,12 @@ class McpHttpModuleTest {
     fun `ステートレスなので、GETとDELETEは405を返す`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val get = client.get("/mcp") {
-                headers[HttpHeaders.Host] = "localhost"
-                header(HttpHeaders.Accept, "text/event-stream")
-            }
-            val delete = client.delete("/mcp") {
-                headers[HttpHeaders.Host] = "localhost"
-            }
+            val get =
+                client.get("/mcp") {
+                    headers[HttpHeaders.Host] = "localhost"
+                    header(HttpHeaders.Accept, "text/event-stream")
+                }
+            val delete = client.delete("/mcp") { headers[HttpHeaders.Host] = "localhost" }
 
             assertEquals(HttpStatusCode.MethodNotAllowed, get.status)
             assertEquals(HttpStatusCode.MethodNotAllowed, delete.status)
@@ -308,10 +348,11 @@ class McpHttpModuleTest {
     fun `SSEの古いエンドポイントは提供しない`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.get("/sse") {
-                headers[HttpHeaders.Host] = "localhost"
-                header(HttpHeaders.Accept, "text/event-stream")
-            }
+            val response =
+                client.get("/sse") {
+                    headers[HttpHeaders.Host] = "localhost"
+                    header(HttpHeaders.Accept, "text/event-stream")
+                }
 
             assertEquals(HttpStatusCode.NotFound, response.status)
         }
@@ -346,9 +387,10 @@ class McpHttpModuleTest {
     fun `トークンが違うと401で、ツールは実行されない`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val response = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
-                header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
-            }
+            val response =
+                client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                    header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
+                }
 
             assertEquals(HttpStatusCode.Unauthorized, response.status)
             assertEquals(0, fixture.volume.stepUpCalls)
@@ -359,12 +401,14 @@ class McpHttpModuleTest {
     fun `トークンの前方一致や部分一致では通らない`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val prefix = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
-                header(HttpHeaders.Authorization, "Bearer ${token.dropLast(1)}")
-            }
-            val longer = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
-                header(HttpHeaders.Authorization, "Bearer ${token}x")
-            }
+            val prefix =
+                client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                    header(HttpHeaders.Authorization, "Bearer ${token.dropLast(1)}")
+                }
+            val longer =
+                client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                    header(HttpHeaders.Authorization, "Bearer ${token}x")
+                }
 
             assertEquals(HttpStatusCode.Unauthorized, prefix.status)
             assertEquals(HttpStatusCode.Unauthorized, longer.status)
@@ -376,7 +420,8 @@ class McpHttpModuleTest {
     fun `Bearer以外のスキームや、トークンだけのヘッダーは401`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val basic = client.rpc("tools/list") { header(HttpHeaders.Authorization, "Basic $token") }
+            val basic =
+                client.rpc("tools/list") { header(HttpHeaders.Authorization, "Basic $token") }
             val bare = client.rpc("tools/list") { header(HttpHeaders.Authorization, token) }
             val empty = client.rpc("tools/list") { header(HttpHeaders.Authorization, "Bearer ") }
 
@@ -390,12 +435,14 @@ class McpHttpModuleTest {
     fun `正しいトークンなら通る(スキーム名は大文字小文字を区別しない)`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val upper = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-            }
-            val lower = client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
-                header(HttpHeaders.Authorization, "bearer $token")
-            }
+            val upper =
+                client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }
+            val lower =
+                client.rpc("tools/call", """{"name":"volume_up","arguments":{}}""") {
+                    header(HttpHeaders.Authorization, "bearer $token")
+                }
 
             assertEquals(HttpStatusCode.OK, upper.status)
             assertEquals(HttpStatusCode.OK, lower.status)
@@ -409,10 +456,12 @@ class McpHttpModuleTest {
     fun `外部のドメイン名のHostは403で、ツールは実行されない`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.rpc(
-                "tools/call", """{"name":"volume_up","arguments":{}}""",
-                host = "evil.example.com"
-            )
+            val response =
+                client.rpc(
+                    "tools/call",
+                    """{"name":"volume_up","arguments":{}}""",
+                    host = "evil.example.com",
+                )
 
             assertEquals(HttpStatusCode.Forbidden, response.status)
             assertEquals(0, fixture.volume.stepUpCalls)
@@ -423,10 +472,12 @@ class McpHttpModuleTest {
     fun `IPアドレスのHostは通る(端末のIPで接続できる)`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.rpc(
-                "tools/call", """{"name":"volume_up","arguments":{}}""",
-                host = "192.168.1.5:9000"
-            )
+            val response =
+                client.rpc(
+                    "tools/call",
+                    """{"name":"volume_up","arguments":{}}""",
+                    host = "192.168.1.5:9000",
+                )
 
             assertEquals(HttpStatusCode.OK, response.status)
             assertEquals(1, fixture.volume.stepUpCalls)
@@ -462,12 +513,14 @@ class McpHttpModuleTest {
     fun `外部サイトのOriginは403で、ツールは実行されない(Hostが許可されていても)`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.rpc(
-                "tools/call", """{"name":"volume_up","arguments":{}}""",
-                host = "192.168.1.5:9000"
-            ) {
-                header(HttpHeaders.Origin, "https://evil.example.com")
-            }
+            val response =
+                client.rpc(
+                    "tools/call",
+                    """{"name":"volume_up","arguments":{}}""",
+                    host = "192.168.1.5:9000",
+                ) {
+                    header(HttpHeaders.Origin, "https://evil.example.com")
+                }
 
             assertEquals(HttpStatusCode.Forbidden, response.status)
             assertEquals(0, fixture.volume.stepUpCalls)
@@ -478,7 +531,8 @@ class McpHttpModuleTest {
     fun `localhostのOriginは通る(MCP Inspectorなど)`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.rpc("tools/list") { header(HttpHeaders.Origin, "http://localhost:6274") }
+            val response =
+                client.rpc("tools/list") { header(HttpHeaders.Origin, "http://localhost:6274") }
 
             assertEquals(HttpStatusCode.OK, response.status)
         }
@@ -498,11 +552,12 @@ class McpHttpModuleTest {
     fun `外部サイトのOriginからのOPTIONS(プリフライト)は403で、CORSのヘッダーを返さない`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.options("/mcp") {
-                headers[HttpHeaders.Host] = "localhost"
-                header(HttpHeaders.Origin, "https://evil.example.com")
-                header(HttpHeaders.AccessControlRequestMethod, "POST")
-            }
+            val response =
+                client.options("/mcp") {
+                    headers[HttpHeaders.Host] = "localhost"
+                    header(HttpHeaders.Origin, "https://evil.example.com")
+                    header(HttpHeaders.AccessControlRequestMethod, "POST")
+                }
 
             assertEquals(HttpStatusCode.Forbidden, response.status)
             assertTrue(response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
@@ -513,11 +568,12 @@ class McpHttpModuleTest {
     fun `localhostのOriginからのOPTIONSにも、CORSのヘッダーを返さない(CORSを誤って足したら検出する)`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.options("/mcp") {
-                headers[HttpHeaders.Host] = "localhost"
-                header(HttpHeaders.Origin, "http://localhost:6274")
-                header(HttpHeaders.AccessControlRequestMethod, "POST")
-            }
+            val response =
+                client.options("/mcp") {
+                    headers[HttpHeaders.Host] = "localhost"
+                    header(HttpHeaders.Origin, "http://localhost:6274")
+                    header(HttpHeaders.AccessControlRequestMethod, "POST")
+                }
 
             assertTrue(response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
             assertTrue(response.headers[HttpHeaders.AccessControlAllowMethods] == null)
@@ -529,11 +585,14 @@ class McpHttpModuleTest {
         val fixture = Fixture()
         withMcp(fixture) {
             // テストのクライアントは Host を付けない。実際の HTTP/1.1 では必須
-            val response = client.post("/mcp") {
-                header(HttpHeaders.Accept, "application/json, text/event-stream")
-                contentType(ContentType.Application.Json)
-                setBody("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}""")
-            }
+            val response =
+                client.post("/mcp") {
+                    header(HttpHeaders.Accept, "application/json, text/event-stream")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}"""
+                    )
+                }
 
             assertEquals(HttpStatusCode.Forbidden, response.status)
             assertEquals(0, fixture.volume.stepUpCalls)
@@ -544,10 +603,11 @@ class McpHttpModuleTest {
     fun `Authorizationヘッダーが複数あるときは401`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val response = client.rpc("tools/list") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-                header(HttpHeaders.Authorization, "Bearer $token")
-            }
+            val response =
+                client.rpc("tools/list") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }
 
             assertEquals(HttpStatusCode.Unauthorized, response.status)
         }
@@ -557,9 +617,10 @@ class McpHttpModuleTest {
     fun `拒否の応答に、トークンの値を含めない`() {
         val fixture = Fixture()
         withMcp(fixture, McpAccessConfig(authToken = token)) {
-            val response = client.rpc("tools/list") {
-                header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
-            }
+            val response =
+                client.rpc("tools/list") {
+                    header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
+                }
 
             assertEquals(HttpStatusCode.Unauthorized, response.status)
             assertTrue(!response.bodyAsText().contains(token))
@@ -569,9 +630,10 @@ class McpHttpModuleTest {
 
     private suspend fun HttpClient.options(
         path: String,
-        configure: HttpRequestBuilder.() -> Unit
-    ): HttpResponse = request(path) {
-        method = HttpMethod.Options
-        configure()
-    }
+        configure: HttpRequestBuilder.() -> Unit,
+    ): HttpResponse =
+        request(path) {
+            method = HttpMethod.Options
+            configure()
+        }
 }

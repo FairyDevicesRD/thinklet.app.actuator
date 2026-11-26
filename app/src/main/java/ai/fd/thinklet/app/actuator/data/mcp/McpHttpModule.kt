@@ -23,15 +23,14 @@ internal const val MCP_PATH = "/mcp"
  */
 internal data class McpAccessConfig(
     val authToken: String? = null,
-    val allowedHosts: Set<String> = emptySet()
+    val allowedHosts: Set<String> = emptySet(),
 )
 
 /**
  * Actuator の MCP サーバーを、Ktor のアプリケーションに組み込む
  *
- * 通信は Streamable HTTP のステートレス版(POST のみ、応答は JSON)。
- * ツールは状態を持たないので、セッションの期限切れや上限を気にしなくてよい。
- * アクセス条件(Host / Origin / トークン)は、ツールを実行する前に検査する。
+ * 通信は Streamable HTTP のステートレス版(POST のみ、応答は JSON)。 ツールは状態を持たないので、セッションの期限切れや上限を気にしなくてよい。 アクセス条件(Host
+ * / Origin / トークン)は、ツールを実行する前に検査する。
  */
 internal fun Application.actuatorMcpModule(access: McpAccessConfig, serverFactory: () -> Server) {
     installMcpAccessGuard(access)
@@ -41,15 +40,17 @@ internal fun Application.actuatorMcpModule(access: McpAccessConfig, serverFactor
     mcpStatelessStreamableHttp(
         path = MCP_PATH,
         // SDK の保護は localhost しか許可しないので、自前の検査(HostPolicy)に置き換える
-        enableDnsRebindingProtection = false
-    ) { server }
+        enableDnsRebindingProtection = false,
+    ) {
+        server
+    }
 }
 
 /** 要求を拒否する理由 */
 private class Denial(
     val status: HttpStatusCode,
     val message: String,
-    val challenge: Boolean = false
+    val challenge: Boolean = false,
 )
 
 /**
@@ -75,7 +76,11 @@ internal fun Application.installMcpAccessGuard(access: McpAccessConfig) {
     }
 }
 
-private fun inspect(request: ApplicationRequest, allowedHosts: Set<String>, expectedDigest: ByteArray?): Denial? {
+private fun inspect(
+    request: ApplicationRequest,
+    allowedHosts: Set<String>,
+    expectedDigest: ByteArray?,
+): Denial? {
     val headers = request.headers
 
     if (!HostPolicy.isAllowedHost(headers.getAll(HttpHeaders.Host).orEmpty(), allowedHosts)) {

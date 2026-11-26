@@ -62,9 +62,7 @@ class SerialCommandQueueTest {
             portInUse = false
         }
         // 起動: 停止の直後に呼ばれる
-        queue.submit {
-            if (portInUse) startFailedBecausePortInUse = true
-        }
+        queue.submit { if (portInUse) startFailedBecausePortInUse = true }
         advanceUntilIdle()
 
         assertTrue("停止が終わる前に、起動が始まった", !startFailedBecausePortInUse)
@@ -91,10 +89,11 @@ class SerialCommandQueueTest {
         val queue = SerialCommandQueue(this, onError = { errors += it })
         val log = mutableListOf<String>()
 
-        val first = queue.submit {
-            delay(1000)
-            log += "A"
-        }
+        val first =
+            queue.submit {
+                delay(1000)
+                log += "A"
+            }
         queue.submit { log += "B" }
         first.cancel()
         advanceUntilIdle()
