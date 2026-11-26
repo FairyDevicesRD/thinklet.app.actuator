@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,13 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
-}
-
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) {
-        load(rootProject.file("local.properties").inputStream())
-    }
 }
 
 android {
@@ -28,23 +19,6 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // Mimi API認証情報をBuildConfigに追加
-        buildConfigField(
-            "String",
-            "MIMI_APPLICATION_ID",
-            "\"${localProperties.getProperty("MIMI_APPLICATION_ID", "")}\""
-        )
-        buildConfigField(
-            "String",
-            "MIMI_CLIENT_ID",
-            "\"${localProperties.getProperty("MIMI_CLIENT_ID", "")}\""
-        )
-        buildConfigField(
-            "String",
-            "MIMI_CLIENT_SECRET",
-            "\"${localProperties.getProperty("MIMI_CLIENT_SECRET", "")}\""
-        )
     }
 
     buildTypes {
@@ -60,12 +34,27 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+    }
+}
+
+// kotlin-sdk 0.16.0 は kotlin-stdlib 2.4.21 を要求するが、Hilt 2.58(AGP 8 で使える最後の版)は
+// Kotlin 2.3 までのメタデータしか読めず、stdlib 2.4 の kotlin.Metadata を読んで失敗する。
+// SDK は languageVersion/apiVersion 2.2 でビルドされているため、stdlib は Kotlin のバージョンに固定する。
+// AGP 9 へ上げて Hilt 2.60 以降を使えるようになったら、この固定は外す。
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-stdlib") {
+            useVersion(libs.versions.kotlin.get())
+        }
     }
 }
 
@@ -81,6 +70,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -94,17 +84,10 @@ dependencies {
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.sse)
     implementation(libs.ktor.serialization.kotlinx.json)
-    // Ktor Client (mimi APIクライアント用)
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.cio)
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
     // THINKLET向けのSDKを追加
     implementation(thinkletLibs.sdk.audio)
-    // Mimi Client Kotlin SDK
-    implementation(libs.mimi.client.engine.ktor)
-    implementation(libs.mimi.client.service.token)
-    implementation(libs.mimi.client.service.nict.tts)
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)

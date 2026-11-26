@@ -1,6 +1,6 @@
 [versions]
 agp = "8.13.2"
-kotlin = "2.2.0"
+kotlin = "2.3.21"
 coreKtx = "1.17.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
@@ -8,13 +8,13 @@ espressoCore = "3.7.0"
 lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.1"
 composeBom = "2024.09.00"
-mcpKotlinSdk = "0.8.1"
-ktor = "3.3.3"
-kotlinxSerialization = "1.8.0"
-mimiClient = "0.0.1"
-hilt = "2.56.2"
+mcpKotlinSdk = "0.16.0"
+ktor = "3.5.2"
+kotlinxSerialization = "1.11.0"
+coroutines = "1.11.0"
+hilt = "2.58"
 hiltNavigationCompose = "1.2.0"
-ksp = "2.2.0-2.0.2"
+ksp = "2.3.12"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -38,12 +38,8 @@ ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref =
 ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
 ktor-server-sse = { group = "io.ktor", name = "ktor-server-sse", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
-ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
-ktor-client-cio = { group = "io.ktor", name = "ktor-client-cio", version.ref = "ktor" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
-mimi-client-engine-ktor = { group = "ai.fd.mimi.client", name = "engine-ktor", version.ref = "mimiClient" }
-mimi-client-service-token = { group = "ai.fd.mimi.client", name = "service-token", version.ref = "mimiClient" }
-mimi-client-service-nict-tts = { group = "ai.fd.mimi.client", name = "service-nict-tts", version.ref = "mimiClient" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-android-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
 hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }

@@ -108,6 +108,8 @@ class McpServerService : LifecycleService() {
         Log.i(TAG, "onDestroy() called, stopping MCP server")
         mcpServerManager.stopServer()
         Log.i(TAG, "MCP server stopped")
+        // Repository はサービスより長く生きるので、TTSエンジンはここで解放する(次の起動で再び初期化される)
+        ttsRepository.release()
         super.onDestroy()
     }
 }

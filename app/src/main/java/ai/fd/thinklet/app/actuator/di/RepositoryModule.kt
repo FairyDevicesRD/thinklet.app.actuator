@@ -1,6 +1,5 @@
 package ai.fd.thinklet.app.actuator.di
 
-import ai.fd.mimi.client.engine.MimiNetworkEngine
 import ai.fd.thinklet.app.actuator.data.repository.AppLauncherRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.TtsRepositoryImpl
 import ai.fd.thinklet.app.actuator.data.repository.VolumeRepositoryImpl
@@ -33,9 +32,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideTtsRepository(
-        engineFactory: MimiNetworkEngine.Factory
+        @ApplicationContext context: Context
     ): TtsRepository {
-        return TtsRepositoryImpl(engineFactory)
+        return TtsRepositoryImpl(context)
     }
 
     @Provides
