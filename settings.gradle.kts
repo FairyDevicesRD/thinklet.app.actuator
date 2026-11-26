@@ -31,8 +31,13 @@ dependencyResolutionManagement {
                 if (propertiesFile.exists()) {
                     propertiesFile.inputStream().use { properties.load(it) }
                 }
-                username = properties.getProperty("username") ?: System.getenv("GITHUB_ACTOR") ?: ""
-                password = properties.getProperty("token") ?: System.getenv("GITHUB_TOKEN") ?: ""
+                // github.properties.sample をコピーして値を埋めていない(空欄のまま)ときは、環境変数を使う
+                username = properties.getProperty("username")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("GITHUB_ACTOR")
+                    ?: ""
+                password = properties.getProperty("token")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("GITHUB_TOKEN")
+                    ?: ""
             }
         }
     }

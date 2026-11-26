@@ -9,7 +9,7 @@ THINKLET Actuator は、次のソフトウェアを使っています。Actuator
 |---|---|---|
 | [MCP Kotlin SDK](https://github.com/modelcontextprotocol/kotlin-sdk)(`io.modelcontextprotocol:kotlin-sdk-server`) | MCPサーバー | MIT License |
 | [Ktor](https://ktor.io/)(server-core、server-cio、serialization-kotlinx-json など) | HTTPサーバー | Apache License 2.0 |
-| [Kotlin](https://kotlinlang.org/)(stdlib)、[kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines)、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)、kotlinx-io、kotlinx-atomicfu | 言語の標準ライブラリ、非同期処理、JSON | Apache License 2.0 |
+| [Kotlin](https://kotlinlang.org/)(stdlib、kotlin-reflect)、[kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines)、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)、kotlinx-io、kotlinx-atomicfu、kotlinx-collections-immutable | 言語の標準ライブラリ、非同期処理、JSON | Apache License 2.0 |
 | [Dagger / Hilt](https://dagger.dev/hilt/) | 依存性の注入 | Apache License 2.0 |
 | [AndroidX](https://developer.android.com/jetpack/androidx)(Core、Lifecycle、Activity、Navigation、Hilt ほか)、[Jetpack Compose](https://developer.android.com/jetpack/compose)(Material 3 を含む) | Android の基盤、UI | Apache License 2.0 |
 | [kotlin-logging](https://github.com/oshai/kotlin-logging) | ログ(MCP Kotlin SDK が使用) | Apache License 2.0 |

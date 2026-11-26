@@ -9,6 +9,7 @@ import ai.fd.thinklet.app.actuator.testing.FakeTtsRepository
 import ai.fd.thinklet.app.actuator.testing.FakeVolumeRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -242,12 +243,16 @@ class McpHttpModuleTest {
     fun `ステートレスなので、GETとDELETEは405を返す`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            val response = client.get("/mcp") {
+            val get = client.get("/mcp") {
                 headers[HttpHeaders.Host] = "localhost"
                 header(HttpHeaders.Accept, "text/event-stream")
             }
+            val delete = client.delete("/mcp") {
+                headers[HttpHeaders.Host] = "localhost"
+            }
 
-            assertEquals(HttpStatusCode.MethodNotAllowed, response.status)
+            assertEquals(HttpStatusCode.MethodNotAllowed, get.status)
+            assertEquals(HttpStatusCode.MethodNotAllowed, delete.status)
         }
     }
 
@@ -427,7 +432,7 @@ class McpHttpModuleTest {
     }
 
     @Test
-    fun `OPTIONSには、CORSのヘッダーを返さない`() {
+    fun `外部サイトのOriginからのOPTIONS(プリフライト)は403で、CORSのヘッダーを返さない`() {
         val fixture = Fixture()
         withMcp(fixture) {
             val response = client.options("/mcp") {
@@ -436,7 +441,66 @@ class McpHttpModuleTest {
                 header(HttpHeaders.AccessControlRequestMethod, "POST")
             }
 
+            assertEquals(HttpStatusCode.Forbidden, response.status)
             assertTrue(response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
+        }
+    }
+
+    @Test
+    fun `localhostのOriginからのOPTIONSにも、CORSのヘッダーを返さない(CORSを誤って足したら検出する)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            val response = client.options("/mcp") {
+                headers[HttpHeaders.Host] = "localhost"
+                header(HttpHeaders.Origin, "http://localhost:6274")
+                header(HttpHeaders.AccessControlRequestMethod, "POST")
+            }
+
+            assertTrue(response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
+            assertTrue(response.headers[HttpHeaders.AccessControlAllowMethods] == null)
+        }
+    }
+
+    @Test
+    fun `Hostヘッダーが無い要求は403で、ツールは実行されない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            // テストのクライアントは Host を付けない。実際の HTTP/1.1 では必須
+            val response = client.post("/mcp") {
+                header(HttpHeaders.Accept, "application/json, text/event-stream")
+                contentType(ContentType.Application.Json)
+                setBody("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"volume_up","arguments":{}}}""")
+            }
+
+            assertEquals(HttpStatusCode.Forbidden, response.status)
+            assertEquals(0, fixture.volume.stepUpCalls)
+        }
+    }
+
+    @Test
+    fun `Authorizationヘッダーが複数あるときは401`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val response = client.rpc("tools/list") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+        }
+    }
+
+    @Test
+    fun `拒否の応答に、トークンの値を含めない`() {
+        val fixture = Fixture()
+        withMcp(fixture, McpAccessConfig(authToken = token)) {
+            val response = client.rpc("tools/list") {
+                header(HttpHeaders.Authorization, "Bearer wrong-token-wrong-token-wrong")
+            }
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+            assertTrue(!response.bodyAsText().contains(token))
+            assertTrue(!response.bodyAsText().contains("wrong-token"))
         }
     }
 
