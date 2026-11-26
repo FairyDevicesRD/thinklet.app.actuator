@@ -9,12 +9,12 @@ import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * TTSリポジトリの実装
@@ -31,6 +31,9 @@ internal class TtsRepositoryImpl(
     private val initMutex = Mutex()
     private val speakMutex = Mutex()
     private val tracker = UtteranceTracker()
+
+    // release() の回数。初期化の途中で release() が呼ばれたことを検出する
+    private val releaseCount = AtomicInteger()
 
     @Volatile
     private var tts: TextToSpeech? = null
@@ -63,12 +66,27 @@ internal class TtsRepositoryImpl(
     }
 
     override suspend fun speak(text: String): Result<Unit> = runSuspendCatching {
-        speakMutex.withLock {
+        // 前の読み上げが終わるのを待つのは、一定の時間まで。
+        // 待ち時間 + 自分の読み上げ(最大 SPEAK_TIMEOUT_MS)が、クライアントのタイムアウトを超えないようにする
+        val acquired = withTimeoutOrNull(QUEUE_TIMEOUT_MS) {
+            speakMutex.lock()
+            true
+        } ?: false
+        if (!acquired) {
+            throw IllegalStateException(
+                "ほかの読み上げが終わるのを${QUEUE_TIMEOUT_MS / 1000}秒待ちましたが、始められませんでした"
+            )
+        }
+        try {
             speakOnce(text, canRetry = true)
+        } finally {
+            speakMutex.unlock()
         }
     }
 
     override fun release() {
+        // 初期化の途中で解放されたときに、その後で作られたエンジンが残らないよう、世代を進める
+        releaseCount.incrementAndGet()
         val engine = tts
         tts = null
         engine?.shutdown()
@@ -76,11 +94,6 @@ internal class TtsRepositoryImpl(
         Log.i(TAG, "TTS released")
     }
 
-    /**
-     * 読み上げを依頼し、完了まで待つ
-     * エンジンが死んでいて依頼が拒否されたとき(Josee の更新や再インストールの後など)は、
-     * エンジンを作り直して、1回だけやり直す。
-     */
     private suspend fun speakOnce(text: String, canRetry: Boolean) {
         val engine = ensureReady()
         val utteranceId = UUID.randomUUID().toString()
@@ -98,16 +111,19 @@ internal class TtsRepositoryImpl(
             throw IllegalStateException("読み上げを依頼できませんでした。TTSエンジンの状態を確認してください")
         }
 
-        try {
-            withTimeout(SPEAK_TIMEOUT_MS) { done.await() }.getOrThrow()
-        } catch (e: TimeoutCancellationException) {
-            stopAndForget(engine, utteranceId)
-            throw IllegalStateException("読み上げが${SPEAK_TIMEOUT_MS / 1000}秒以内に終わりませんでした")
+        // 外側のタイムアウトと区別できるよう、withTimeout ではなく withTimeoutOrNull で待つ
+        val result = try {
+            withTimeoutOrNull(SPEAK_TIMEOUT_MS) { done.await() }
         } catch (e: CancellationException) {
-            // 呼び出し側がキャンセルした(クライアントの切断など)
+            // 呼び出し側がキャンセルした
             stopAndForget(engine, utteranceId)
             throw e
         }
+        if (result == null) {
+            stopAndForget(engine, utteranceId)
+            throw IllegalStateException("読み上げが${SPEAK_TIMEOUT_MS / 1000}秒以内に終わりませんでした")
+        }
+        result.getOrThrow()
     }
 
     private fun stopAndForget(engine: TextToSpeech, utteranceId: String) {
@@ -115,9 +131,18 @@ internal class TtsRepositoryImpl(
         engine.stop()
     }
 
-    /** 初期化済みのエンジンを返す。まだなら、初期化する */
     private suspend fun ensureReady(): TextToSpeech = initMutex.withLock {
-        tts ?: createEngine().also { tts = it }
+        tts ?: run {
+            val releaseCountAtStart = releaseCount.get()
+            val engine = createEngine()
+            if (releaseCount.get() != releaseCountAtStart) {
+                // 初期化の途中で release() が呼ばれた。作ったエンジンは残さない
+                engine.shutdown()
+                throw IllegalStateException("TTSが解放されたため、初期化を取りやめました")
+            }
+            tts = engine
+            engine
+        }
     }
 
     /** 動かなくなったエンジンを捨てる(次の [ensureReady] で作り直される) */
@@ -139,17 +164,22 @@ internal class TtsRepositoryImpl(
         )
 
         val status = try {
-            withTimeout(INIT_TIMEOUT_MS) { initStatus.await() }
-        } catch (e: TimeoutCancellationException) {
-            engine.shutdown()
-            throw IllegalStateException("TTSエンジンの初期化が${INIT_TIMEOUT_MS / 1000}秒以内に終わりませんでした")
+            withTimeoutOrNull(INIT_TIMEOUT_MS) { initStatus.await() }
         } catch (e: CancellationException) {
             engine.shutdown()
             throw e
         }
+        if (status == null) {
+            engine.shutdown()
+            throw IllegalStateException("TTSエンジンの初期化が${INIT_TIMEOUT_MS / 1000}秒以内に終わりませんでした")
+        }
 
         if (status != TextToSpeech.SUCCESS) {
-            val message = unavailableMessage(engine)
+            val message = if (isJoseeInstalled(engine)) {
+                "TTSエンジン(Josee TTS)を初期化できませんでした"
+            } else {
+                notInstalledMessage()
+            }
             engine.shutdown()
             throw IllegalStateException(message)
         }
@@ -157,7 +187,11 @@ internal class TtsRepositoryImpl(
         val language = engine.setLanguage(Locale.JAPANESE)
         if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
             // Josee が未導入だと、端末の既定のエンジン(日本語に非対応のものが多い)に切り替わり、ここで失敗する
-            val message = unavailableMessage(engine)
+            val message = if (isJoseeInstalled(engine)) {
+                "TTSエンジン(Josee TTS)で日本語を使えません"
+            } else {
+                notInstalledMessage()
+            }
             engine.shutdown()
             throw IllegalStateException(message)
         }
@@ -180,13 +214,9 @@ internal class TtsRepositoryImpl(
     private fun isJoseeInstalled(engine: TextToSpeech): Boolean =
         engine.engines.any { it.name == JOSEE_ENGINE }
 
-    /** エンジンが使えないときの、利用者向けの説明 */
-    private fun unavailableMessage(engine: TextToSpeech): String =
-        if (isJoseeInstalled(engine)) {
-            "TTSエンジン(Josee TTS)で日本語を使えません"
-        } else {
-            "日本語のTTSエンジンが見つかりません。Josee TTS($JOSEE_ENGINE)をインストールしてください"
-        }
+    /** Josee TTS が入っていないときの、利用者向けの説明 */
+    private fun notInstalledMessage(): String =
+        "日本語のTTSエンジンが見つかりません。Josee TTS($JOSEE_ENGINE)をインストールしてください"
 
     /** CancellationException を握りつぶさずに、それ以外の例外を Result にする */
     private inline fun <T> runSuspendCatching(block: () -> T): Result<T> =
@@ -209,5 +239,8 @@ internal class TtsRepositoryImpl(
 
         /** 読み上げの完了を待つ上限(MCPクライアントのタイムアウトより短くする) */
         const val SPEAK_TIMEOUT_MS = 45_000L
+
+        /** 前の読み上げが終わるのを待つ上限。SPEAK_TIMEOUT_MS との合計が、クライアントの 60 秒を超えないようにする */
+        const val QUEUE_TIMEOUT_MS = 10_000L
     }
 }
