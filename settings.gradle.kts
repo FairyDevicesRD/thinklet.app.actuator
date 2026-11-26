@@ -11,6 +11,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -22,9 +23,7 @@ dependencyResolutionManagement {
         maven {
             name = "GitHubPackages"
             setUrl("https://maven.pkg.github.com/FairyDevicesRD/thinklet.app.sdk")
-            content {
-                includeGroup("ai.fd.thinklet")
-            }
+            content { includeGroup("ai.fd.thinklet") }
             credentials {
                 val properties = java.util.Properties()
                 val propertiesFile = file("github.properties")
@@ -32,21 +31,20 @@ dependencyResolutionManagement {
                     propertiesFile.inputStream().use { properties.load(it) }
                 }
                 // github.properties.sample をコピーして値を埋めていない(空欄のまま)ときは、環境変数を使う
-                username = properties.getProperty("username")?.takeIf { it.isNotBlank() }
-                    ?: System.getenv("GITHUB_ACTOR")
-                    ?: ""
-                password = properties.getProperty("token")?.takeIf { it.isNotBlank() }
-                    ?: System.getenv("GITHUB_TOKEN")
-                    ?: ""
+                username =
+                    properties.getProperty("username")?.takeIf { it.isNotBlank() }
+                        ?: System.getenv("GITHUB_ACTOR")
+                        ?: ""
+                password =
+                    properties.getProperty("token")?.takeIf { it.isNotBlank() }
+                        ?: System.getenv("GITHUB_TOKEN")
+                        ?: ""
             }
         }
     }
-    versionCatalogs {
-        create("thinkletLibs") {
-            from(files("gradle/thinklet.versions.toml"))
-        }
-    }
+    versionCatalogs { create("thinkletLibs") { from(files("gradle/thinklet.versions.toml")) } }
 }
 
 rootProject.name = "Actuator"
+
 include(":app")

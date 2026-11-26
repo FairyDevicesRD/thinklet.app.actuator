@@ -26,7 +26,7 @@ android {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -40,11 +40,7 @@ android {
     }
 }
 
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
-    }
-}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
 
 // kotlin-sdk 0.16.0 は kotlin-stdlib 2.4.21 を要求するが、Hilt 2.58(AGP 8 で使える最後の版)は
 // Kotlin 2.3 までのメタデータしか読めず、stdlib 2.4 の kotlin.Metadata を読んで失敗する。
