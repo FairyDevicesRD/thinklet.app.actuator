@@ -102,7 +102,7 @@ adb shell pm list packages | grep josee
 1. アプリ(Actuator)を起動します。MCP サーバーがポート 9000 で始まります。
 2. 通知バーに「MCP Server」の通知が出ます。画面に、接続先(`http://<端末の IP>:9000/mcp`)と、認証の有無が表示されます。
 
-**端末の再起動後は、自動では起動しません。** THINKLET の `key_config`(キーに割り当てる動作の設定)で、Actuator の起動をキーに割り当てておくことを勧めます。再起動後も、画面を操作せずに、そのキーで起動し直せます(設定の方法は、[THINKLET のキーコンフィグの資料](https://fairydevicesrd.github.io/thinklet.app.developer/docs/keyConfig/)を参照してください)。
+**端末の再起動後は、自動では起動しません。** THINKLET の `key_config`(キーに割り当てる動作の設定)で、Actuator の起動をキーに割り当てておくことが可能です。再起動後も、画面を操作せずに、そのキーで起動し直せます(設定の方法は、[THINKLET のキーコンフィグの資料](https://fairydevicesrd.github.io/thinklet.app.developer/docs/keyConfig/)を参照してください)。
 
 `adb` でも操作できます。
 
