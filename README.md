@@ -32,7 +32,8 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 | `speak_text` | テキストを音声で読み上げる。**読み上げが終わるまで応答しない**(上限 45 秒)。同時に呼ぶと、順番に読み上げ、前の読み上げを待つのは 10 秒まで | `text`(string、必須。**150 文字まで**。Josee TTS で、1 文字あたり約 0.2 秒かかる。長い文は、分けて呼ぶ) |
 | `launch_app` | 設定ファイルの `launchApps` に書いたアプリだけを起動する。書かなければ、近接センサーチェッカーだけ([起動できるアプリの設定](#起動できるアプリの設定launchapps))。`launchApps` を空にすると、このツールは出ない | `app`(string、必須。`launchApps` の `name` のどれか) |
 
-- `launch_app` は「起動を要求しました」と返します。Android は、起動の要求を受け付けた時点で戻るため、画面が実際に出たかどうかは分かりません。
+- `launch_app` は「起動を要求しました」と返します。Android は、アプリの起動を OS に依頼すると、アプリの画面が表示されるのを待たずに、依頼が済んだ時点で処理を戻します。そのため、依頼した後に画面が実際に表示されたか(起動の途中でアプリが失敗していないか)は、この結果からは分かりません。
+  分かるのは、依頼の時点で分かる失敗(アプリが入っていない、クラス名の間違い、起動を許可されていない画面)だけで、これらは、エラーとして返ります。
 - 音量の操作は「操作を送信しました」と返します。THINKLET SDK は、音量を変えられない状態でも例外を出さないためです。
 - `speak_text` は、Josee TTS が無く、端末の既定のエンジンも日本語に対応していないとき、インストールを促すエラーを返します。
 
@@ -40,7 +41,7 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 
 ### 前提
 
-- Android Studio(Android Gradle Plugin 8.13 に対応した版)、JDK 17 以上、Android SDK 36
+- Android Studio Quail 2(2026.1.2)以降(Android Gradle Plugin 9.3 に対応するバージョン)、JDK 17 以上、Android SDK 36(Build Tools 36.0.0)。Gradle は wrapper が取得します
 - **GitHub アカウントと、personal access token (classic)**: THINKLET SDK を GitHub Packages から取得するために必要です
 - 端末に **Josee TTS**(読み上げを使う場合)
 
@@ -75,9 +76,8 @@ token=発行したトークン
 ```
 
 > [!NOTE]
-> ビルドの組み合わせ(Kotlin 2.3.21、Hilt 2.58、KSP 2.3.12、AGP 8.13.2)には理由があります。
-> MCP Kotlin SDK 0.16.0 が要求する Kotlin 標準ライブラリ(2.4)を、Hilt 2.58 が読めないため、標準ライブラリを Kotlin のバージョンに固定しています(`app/build.gradle.kts`)。
-> Hilt 2.59 以降は AGP 9 が必須です。AGP 9 へ移行したら、この固定は外せます。
+> ビルドの組み合わせ(AGP 9.3.1、Gradle 9.5.0、Kotlin 2.4.21、Hilt 2.60.1、KSP 2.3.14)で、動作を確認しています。Kotlin 2.4.21 が正式に対応する AGP は 9.3.1 までなので、AGP はこのバージョンにそろえています。
+> 各ライブラリのバージョンは `gradle/libs.versions.toml` で管理しています。MCP Kotlin SDK 0.16.0 が Kotlin 標準ライブラリ 2.4 を要求するため、Kotlin 2.4 を使っています。Hilt 2.59 以降は AGP 9 が必須です。
 
 ### 3. Josee TTS のインストール(読み上げを使う場合)
 
@@ -102,7 +102,9 @@ adb shell pm list packages | grep josee
 1. アプリ(Actuator)を起動します。MCP サーバーがポート 9000 で始まります。
 2. 通知バーに「MCP Server」の通知が出ます。画面に、接続先(`http://<端末の IP>:9000/mcp`)と、認証の有無が表示されます。
 
-THINKLET は画面がほとんど見られないので、`adb` で操作できます。**端末の再起動後は、自動では起動しません**。
+**端末の再起動後は、自動では起動しません。** THINKLET の `key_config`(キーに割り当てる動作の設定)で、Actuator の起動をキーに割り当てておくことが可能です。再起動後も、画面を操作せずに、そのキーで起動し直せます(設定の方法は、[THINKLET のキーコンフィグの資料](https://fairydevicesrd.github.io/thinklet.app.developer/docs/keyConfig/)を参照してください)。
+
+`adb` でも操作できます。
 
 ```bash
 # 起動
@@ -225,7 +227,7 @@ adb forward tcp:9000 tcp:9000
 
 ### THINKLET アプリの例
 
-パッケージ名とクラス名は、THINKLET の `key_config` で使われているものです(アプリの版によって変わることがあるので、`class-name` を省くのが安全です)。
+パッケージ名とクラス名は、THINKLET の `key_config` で使われているものです(アプリのバージョンによって変わることがあるので、`class-name` を省くのが安全です)。
 
 | アプリ | `package-name` | `class-name` |
 |---|---|---|
