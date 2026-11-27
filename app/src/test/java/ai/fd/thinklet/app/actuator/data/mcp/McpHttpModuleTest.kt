@@ -1,5 +1,8 @@
 package ai.fd.thinklet.app.actuator.data.mcp
 
+import ai.fd.thinklet.app.actuator.domain.model.DEFAULT_LAUNCH_APPS
+import ai.fd.thinklet.app.actuator.domain.model.LaunchApp
+import ai.fd.thinklet.app.actuator.domain.model.LaunchFlag
 import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,10 +62,12 @@ class McpHttpModuleTest {
     private class Fixture(
         val logger: McpLogger = NoopMcpLogger,
         ttsResult: Result<Unit> = Result.success(Unit),
+        val launchApps: List<LaunchApp> = DEFAULT_LAUNCH_APPS,
+        launchResult: Result<Unit> = Result.success(Unit),
     ) {
         val volume = FakeVolumeRepository()
         val tts = FakeTtsRepository(ttsResult)
-        val launcher = FakeAppLauncherRepository()
+        val launcher = FakeAppLauncherRepository(launchResult)
 
         fun createServer() =
             createActuatorMcpServer(
@@ -69,6 +75,7 @@ class McpHttpModuleTest {
                 volumeDown = VolumeDownUseCase(volume),
                 speakText = SpeakTextUseCase(tts),
                 launchApp = LaunchAppUseCase(launcher),
+                launchApps = launchApps,
                 serverVersion = "test",
                 logger = logger,
             )
@@ -129,7 +136,7 @@ class McpHttpModuleTest {
     }
 
     @Test
-    fun `tools-listで、4つのツールを返す`() {
+    fun `tools-listで、既定では4つのツールを返す(launch_appは近接センサーだけ)`() {
         val fixture = Fixture()
         withMcp(fixture) {
             val response = client.rpc("tools/list")
@@ -140,7 +147,7 @@ class McpHttpModuleTest {
                     it.jsonObject["name"]!!.jsonPrimitive.content
                 }
             assertEquals(
-                setOf("volume_up", "volume_down", "speak_text", "launch_proximity_checker"),
+                setOf("volume_up", "volume_down", "speak_text", "launch_app"),
                 names.toSet(),
             )
         }
@@ -180,6 +187,7 @@ class McpHttpModuleTest {
                         volumeDown = VolumeDownUseCase(failing),
                         speakText = SpeakTextUseCase(fixture.tts),
                         launchApp = LaunchAppUseCase(fixture.launcher),
+                        launchApps = fixture.launchApps,
                         serverVersion = "test",
                         logger = NoopMcpLogger,
                     )
@@ -294,6 +302,7 @@ class McpHttpModuleTest {
                         volumeDown = VolumeDownUseCase(fixture.volume),
                         speakText = SpeakTextUseCase(failingTts),
                         launchApp = LaunchAppUseCase(fixture.launcher),
+                        launchApps = fixture.launchApps,
                         serverVersion = "test",
                         logger = NoopMcpLogger,
                     )
@@ -318,13 +327,153 @@ class McpHttpModuleTest {
         }
     }
 
+    private val soundCompass =
+        LaunchApp(
+            name = "sound-compass",
+            packageName = "ai.fd.thinklet.app.soundcompass",
+            description = "音の方向を表示するアプリ",
+            className = "ai.fd.thinklet.app.soundcompass.MainActivity",
+            flags = setOf(LaunchFlag.FLAG_ACTIVITY_NEW_TASK, LaunchFlag.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+
+    private suspend fun HttpClient.callLaunchApp(arguments: String): JsonObject =
+        rpc("tools/call", """{"name":"launch_app","arguments":$arguments}""")
+            .json()["result"]!!
+            .jsonObject
+
+    private fun JsonObject.text() =
+        this["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+
+    private fun JsonObject.isError() = this["isError"]?.jsonPrimitive?.boolean == true
+
     @Test
-    fun `launch_proximity_checkerは、近接センサーのアプリを起動する`() {
+    fun `launch_appのappは、設定の名前のenumで、説明に名前と説明が並ぶ`() {
+        val fixture = Fixture(launchApps = DEFAULT_LAUNCH_APPS + soundCompass)
+        withMcp(fixture) {
+            val tool =
+                client
+                    .rpc("tools/list")
+                    .json()["result"]!!
+                    .jsonObject["tools"]!!
+                    .jsonArray
+                    .map { it.jsonObject }
+                    .single { it["name"]!!.jsonPrimitive.content == "launch_app" }
+
+            val schema = tool["inputSchema"]!!.jsonObject
+            val app = schema["properties"]!!.jsonObject["app"]!!.jsonObject
+            assertEquals("string", app["type"]!!.jsonPrimitive.content)
+            assertEquals(
+                listOf("proximity-checker", "sound-compass"),
+                app["enum"]!!.jsonArray.map { it.jsonPrimitive.content },
+            )
+            assertEquals(
+                listOf("app"),
+                schema["required"]!!.jsonArray.map { it.jsonPrimitive.content },
+            )
+            val description = tool["description"]!!.jsonPrimitive.content
+            assertTrue(description, description.contains("sound-compass"))
+            assertTrue(description, description.contains("音の方向を表示するアプリ"))
+        }
+    }
+
+    @Test
+    fun `launchAppsが空なら、launch_appを登録しない`() {
+        val fixture = Fixture(launchApps = emptyList())
+        withMcp(fixture) {
+            val names =
+                client.rpc("tools/list").json()["result"]!!.jsonObject["tools"]!!.jsonArray.map {
+                    it.jsonObject["name"]!!.jsonPrimitive.content
+                }
+
+            assertEquals(setOf("volume_up", "volume_down", "speak_text"), names.toSet())
+        }
+    }
+
+    @Test
+    fun `launch_proximity_checkerは、もう無い`() {
         val fixture = Fixture()
         withMcp(fixture) {
-            client.rpc("tools/call", """{"name":"launch_proximity_checker","arguments":{}}""")
+            val names =
+                client.rpc("tools/list").json()["result"]!!.jsonObject["tools"]!!.jsonArray.map {
+                    it.jsonObject["name"]!!.jsonPrimitive.content
+                }
 
-            assertEquals(listOf("ai.fd.thinklet.app.proximitychecker"), fixture.launcher.launched)
+            assertFalse(names.contains("launch_proximity_checker"))
+        }
+    }
+
+    @Test
+    fun `launch_appは、許可した名前のアプリを、設定のとおりに起動を依頼する`() {
+        val fixture = Fixture(launchApps = DEFAULT_LAUNCH_APPS + soundCompass)
+        withMcp(fixture) {
+            val result = client.callLaunchApp("""{"app":"sound-compass"}""")
+
+            assertFalse(result.isError())
+            assertEquals(listOf(soundCompass), fixture.launcher.launched)
+            assertEquals("起動を要求しました: sound-compass", result.text())
+        }
+    }
+
+    @Test
+    fun `既定のlaunch_appは、近接センサーのアプリの起動を依頼する(以前と同じ)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            client.callLaunchApp("""{"app":"proximity-checker"}""")
+
+            val launched = fixture.launcher.launched.single()
+            assertEquals("ai.fd.thinklet.app.proximitychecker", launched.packageName)
+        }
+    }
+
+    @Test
+    fun `launch_appは、未登録の名前を、使える名前を添えて拒否し、起動しない`() {
+        val fixture = Fixture(launchApps = DEFAULT_LAUNCH_APPS + soundCompass)
+        withMcp(fixture) {
+            val result = client.callLaunchApp("""{"app":"com.android.settings"}""")
+
+            assertTrue(result.isError())
+            assertTrue(result.text(), result.text().contains("proximity-checker"))
+            assertTrue(result.text(), result.text().contains("sound-compass"))
+            assertEquals(emptyList<LaunchApp>(), fixture.launcher.launched)
+        }
+    }
+
+    @Test
+    fun `launch_appは、appが無い、文字列でない、空のときも拒否し、起動しない`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            listOf(
+                    "{}",
+                    """{"app":null}""",
+                    """{"app":1}""",
+                    """{"app":""}""",
+                    """{"app":["proximity-checker"]}""",
+                )
+                .forEach { assertTrue(it, client.callLaunchApp(it).isError()) }
+
+            assertEquals(emptyList<LaunchApp>(), fixture.launcher.launched)
+        }
+    }
+
+    @Test
+    fun `launch_appは、大文字小文字や前後の空白が違う名前を拒否する(完全一致)`() {
+        val fixture = Fixture()
+        withMcp(fixture) {
+            assertTrue(client.callLaunchApp("""{"app":"Proximity-Checker"}""").isError())
+            assertTrue(client.callLaunchApp("""{"app":" proximity-checker"}""").isError())
+
+            assertEquals(emptyList<LaunchApp>(), fixture.launcher.launched)
+        }
+    }
+
+    @Test
+    fun `launch_appは、Repositoryの失敗をエラーとして返す`() {
+        val fixture = Fixture(launchResult = Result.failure(IllegalStateException("起動できませんでした")))
+        withMcp(fixture) {
+            val result = client.callLaunchApp("""{"app":"proximity-checker"}""")
+
+            assertTrue(result.isError())
+            assertTrue(result.text(), result.text().contains("起動できませんでした"))
         }
     }
 

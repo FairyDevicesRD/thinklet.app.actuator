@@ -7,10 +7,12 @@ package ai.fd.thinklet.app.actuator.domain.model
  *
  * @property authToken MCPサーバーへの接続に求めるトークン(Bearer)。null なら認証なし
  * @property allowedHosts Host ヘッダーで追加で許可するホスト名。IPアドレスと localhost は、設定しなくても許可される
+ * @property launchApps `launch_app` ツールで起動を許すアプリ。書かなければ [DEFAULT_LAUNCH_APPS]、空なら起動を許すアプリなし
  */
 data class ActuatorConfig(
     val authToken: String? = null,
     val allowedHosts: List<String> = emptyList(),
+    val launchApps: List<LaunchApp> = DEFAULT_LAUNCH_APPS,
 )
 
 /** 設定ファイルの読み込み結果 */

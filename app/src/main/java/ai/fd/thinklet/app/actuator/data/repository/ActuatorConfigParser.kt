@@ -2,6 +2,7 @@ package ai.fd.thinklet.app.actuator.data.repository
 
 import ai.fd.thinklet.app.actuator.domain.model.ActuatorConfig
 import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
+import ai.fd.thinklet.app.actuator.domain.model.DEFAULT_LAUNCH_APPS
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +14,7 @@ internal object ActuatorConfigParser {
 
     private const val KEY_AUTH_TOKEN = "authToken"
     private const val KEY_ALLOWED_HOSTS = "allowedHosts"
-    private val knownKeys = setOf(KEY_AUTH_TOKEN, KEY_ALLOWED_HOSTS)
+    private val knownKeys = setOf(KEY_AUTH_TOKEN, KEY_ALLOWED_HOSTS, LaunchAppsParser.KEY)
 
     // UTF-8 の BOM(U+FEFF)。ソースに文字そのものを書くと lint に怒られるので、数値で指定する
     private val BYTE_ORDER_MARK = Char(0xFEFF)
@@ -85,7 +86,20 @@ internal object ActuatorConfigParser {
                 return ConfigLoadResult.Invalid("allowedHosts に使えない値があります: \"$it\"(ホスト名だけを書いてください)")
             }
 
-        return ConfigLoadResult.Loaded(ActuatorConfig(authToken = token, allowedHosts = hosts))
+        val launchApps =
+            when (val element = obj[LaunchAppsParser.KEY]) {
+                null -> DEFAULT_LAUNCH_APPS
+                else ->
+                    when (val result = LaunchAppsParser.parse(element)) {
+                        is LaunchAppsResult.Parsed -> result.apps
+                        is LaunchAppsResult.Invalid ->
+                            return ConfigLoadResult.Invalid(result.reason)
+                    }
+            }
+
+        return ConfigLoadResult.Loaded(
+            ActuatorConfig(authToken = token, allowedHosts = hosts, launchApps = launchApps)
+        )
     }
 
     private fun tokenTypeMessage() = "authToken は文字列で書いてください(null や数値は不可。認証を使わないなら、キーごと削除してください)"

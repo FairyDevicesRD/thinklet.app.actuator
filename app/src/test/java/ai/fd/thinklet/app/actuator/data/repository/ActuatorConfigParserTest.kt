@@ -1,6 +1,7 @@
 package ai.fd.thinklet.app.actuator.data.repository
 
 import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
+import ai.fd.thinklet.app.actuator.domain.model.DEFAULT_LAUNCH_APPS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -156,5 +157,59 @@ class ActuatorConfigParserTest {
         invalid("""{"allowedHosts": ["evil.com/x"]}""")
         invalid("""{"allowedHosts": ["host:9000"]}""")
         invalid("""{"allowedHosts": ["a@b"]}""")
+    }
+
+    // --- launchApps ---
+
+    @Test
+    fun `launchApps を書かなければ、既定(近接センサーのみ)になる`() {
+        assertEquals(DEFAULT_LAUNCH_APPS, loaded("{}").config.launchApps)
+        assertEquals(
+            DEFAULT_LAUNCH_APPS,
+            loaded("""{"authToken": "test-token-for-unit-tests"}""").config.launchApps,
+        )
+    }
+
+    @Test
+    fun `launchApps を読み込む`() {
+        val config =
+            loaded(
+                    """{"launchApps": [{"name": "a", "action-param": {"package-name": "com.example.a"}}]}"""
+                )
+                .config
+
+        assertEquals(listOf("a"), config.launchApps.map { it.name })
+    }
+
+    @Test
+    fun `空の launchApps は、起動を許すアプリなしになる(既定に戻らない)`() {
+        assertEquals(emptyList<Any>(), loaded("""{"launchApps": []}""").config.launchApps)
+    }
+
+    @Test
+    fun `launchApps が不正なら、設定全体が不正(理由に項目の位置が入る)`() {
+        val reason =
+            invalid(
+                    """{"launchApps": [{"name": "A", "action-param": {"package-name": "com.example.a"}}]}"""
+                )
+                .reason
+
+        assertTrue(reason, reason.contains("launchApps[0]"))
+        invalid("""{"launchApps": null}""")
+        invalid("""{"launchApps": {}}""")
+    }
+
+    @Test
+    fun `launchApps の打ち間違いは、未知のキーとして不正`() {
+        invalid("""{"launchapps": []}""")
+        invalid("""{"launch_apps": []}""")
+    }
+
+    @Test
+    fun `launchApps の不正の理由に、トークンの値を含めない`() {
+        val token = "secret-token-for-unit-tests"
+        val reason = invalid("""{"authToken": "$token", "launchApps": [1]}""").reason
+
+        assertFalse(reason, reason.contains(token))
     }
 }

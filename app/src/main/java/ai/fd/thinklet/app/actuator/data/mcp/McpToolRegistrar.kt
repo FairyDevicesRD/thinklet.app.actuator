@@ -1,5 +1,6 @@
 package ai.fd.thinklet.app.actuator.data.mcp
 
+import ai.fd.thinklet.app.actuator.domain.model.LaunchApp
 import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
@@ -12,6 +13,8 @@ import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -41,19 +44,19 @@ internal object NoopMcpLogger : McpLogger {
     override fun e(message: String, throwable: Throwable?) = Unit
 }
 
-/** 近接センサーチェッカーアプリのパッケージ名 */
-internal const val PROXIMITY_CHECKER_PACKAGE = "ai.fd.thinklet.app.proximitychecker"
-
 /**
  * Actuator のツールを登録した MCP サーバーを作る
  *
  * 各ツールは UseCase を呼び出すだけで、ビジネスロジックは持たない。ステートレスな通信なので、サーバーからの通知は使わない(listChanged = false)。
+ *
+ * `launch_app` は、[launchApps] に書かれたアプリだけを起動する。空なら、ツールを登録しない。
  */
 internal fun createActuatorMcpServer(
     volumeUp: VolumeUpUseCase,
     volumeDown: VolumeDownUseCase,
     speakText: SpeakTextUseCase,
     launchApp: LaunchAppUseCase,
+    launchApps: List<LaunchApp>,
     serverVersion: String,
     logger: McpLogger,
 ): Server {
@@ -140,20 +143,69 @@ internal fun createActuatorMcpServer(
             )
     }
 
-    server.addTool(name = "launch_proximity_checker", description = "近接センサーチェッカーアプリを起動します") { _ ->
-        logger.i("launch_proximity_checker tool called")
-        launchApp(PROXIMITY_CHECKER_PACKAGE)
+    if (launchApps.isNotEmpty()) {
+        registerLaunchApp(server, launchApp, launchApps, logger)
+    }
+
+    logger.i("All tools registered (${server.tools.size} tools)")
+    return server
+}
+
+/**
+ * `launch_app` を登録する
+ *
+ * サーバーは入力スキーマを検証しないので、許可リストの強制は、ここで行う(`enum` は、クライアントへの案内)。
+ */
+private fun registerLaunchApp(
+    server: Server,
+    launchApp: LaunchAppUseCase,
+    launchApps: List<LaunchApp>,
+    logger: McpLogger,
+) {
+    val byName = launchApps.associateBy { it.name }
+    val listing =
+        launchApps.joinToString("、") { app ->
+            if (app.description != null) "${app.name}(${app.description})" else app.name
+        }
+    server.addTool(
+        name = "launch_app",
+        description = "許可されたアプリを起動します。パラメータ: app (string)。起動できるアプリ: $listing",
+        inputSchema =
+            ToolSchema(
+                properties =
+                    buildJsonObject {
+                        put(
+                            "app",
+                            buildJsonObject {
+                                put("type", "string")
+                                put("description", "起動するアプリの名前")
+                                put("enum", buildJsonArray { launchApps.forEach { add(it.name) } })
+                            },
+                        )
+                    },
+                required = listOf("app"),
+            ),
+    ) { request ->
+        // 文字列以外(null や数値)は、指定されていないものとして扱う
+        val name =
+            (request.arguments?.get("app") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val app = name?.let { byName[it] }
+        if (app == null) {
+            // 利用者の入力が悪いだけなので、警告の 1 行にする。入力の値は、ログに出さない
+            logger.w("launch_app: unknown or missing app")
+            return@addTool errorResult("起動できるアプリを指定してください: ${byName.keys.joinToString()}")
+        }
+
+        logger.i("launch_app tool called: ${app.name}")
+        launchApp(app)
             .fold(
-                onSuccess = { textResult("近接センサーチェッカーアプリを起動しました") },
+                onSuccess = { textResult("起動を要求しました: ${app.name}") },
                 onFailure = { e ->
-                    logger.e("launch_proximity_checker: Failed", e)
+                    logger.e("launch_app: Failed (${app.name})", e)
                     errorResult(e)
                 },
             )
     }
-
-    logger.i("All tools registered (4 tools)")
-    return server
 }
 
 private fun textResult(message: String) = CallToolResult(content = listOf(TextContent(message)))

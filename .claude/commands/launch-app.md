@@ -10,31 +10,29 @@ Launch other THINKLET applications using the thinklet-actuator-mcp server.
 ## Available MCP Tools
 
 The following MCP tool should be available from the thinklet-actuator-mcp server:
-- `launch_proximity_checker`: Launch the proximity sensor checker application
+- `launch_app`: Launch an allowed application. The `app` parameter (string, required) is one of the names configured in `launchApps` of `actuator_config.json` (default: `proximity-checker` only)
 
 ## Instructions
 
-1. Check which app launching MCP tools are available from the actuator-mcp server
-2. Based on the user's request (following this command), launch the appropriate app:
-   - If user wants to launch proximity checker: use `launch_proximity_checker` tool
-3. Report the result of the operation to the user in Japanese
+1. Check the `launch_app` tool from the actuator-mcp server. The allowed names are listed in the `app` parameter's `enum` and in the tool description
+2. Based on the user's request (following this command), call `launch_app` with the matching `app` name
+   - If user wants to launch the proximity checker: `app` = `proximity-checker`
+3. Report the result of the operation to the user in Japanese. Note that "起動を要求しました" means the request was accepted, not that the screen is confirmed to be shown
 
 ## Examples
 
-- `/launch-app proximity` - Launch the proximity sensor checker app
-- `/launch-app` - Show available apps that can be launched
+- `/launch-app proximity-checker` - Launch the proximity sensor checker app
+- `/launch-app` - Show the apps that can be launched (the `enum` of `launch_app`)
 
 ## Technical Details
 
 - Uses Android Intent system to launch applications
 - Apps must be installed on the THINKLET device
-- Currently supported apps:
-  - Proximity Checker: Checks proximity sensor functionality
+- Only apps listed in `launchApps` can be launched; arbitrary packages cannot
+- See README "起動できるアプリの設定" for the config format
 
 ## Notes
 
 - The actuator-mcp server should be running on the THINKLET device (endpoint: http://<THINKLET device IP>:9000/mcp, or http://localhost:9000/mcp via `adb forward`)
-- Only the proximity checker (`ai.fd.thinklet.app.proximitychecker`) can be launched; arbitrary apps cannot
-- The target application must be installed on the device
+- Changing `launchApps` requires restarting the app and reconnecting the MCP client
 - If the app is already running, it may bring it to the foreground
-- Additional app launch capabilities can be added to the actuator-mcp server

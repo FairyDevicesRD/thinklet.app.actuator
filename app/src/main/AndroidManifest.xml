@@ -8,9 +8,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
-    <!-- 他のアプリの起動と、TTSエンジン(Josee TTS など)の一覧の取得に必要 -->
+    <!--
+        他のアプリの起動(getLaunchIntentForPackage)と、TTSエンジン(Josee TTS など)の一覧の取得に必要。
+        起動するアプリは、設定ファイルで決まる(固定のパッケージ名は書けない)ので、起動用の画面(MAIN + LAUNCHER)を指定する。
+        Android 11 以降の「パッケージの可視性」のための宣言。THINKLET(Android 8.1)では効果がなく、実機で検証できない。
+    -->
     <queries>
-        <package android:name="ai.fd.thinklet.app.proximitychecker" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

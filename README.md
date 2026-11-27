@@ -30,8 +30,9 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 | `volume_up` | THINKLET の音量を 1 段階上げる | なし |
 | `volume_down` | THINKLET の音量を 1 段階下げる | なし |
 | `speak_text` | テキストを音声で読み上げる。**読み上げが終わるまで応答しない**(上限 45 秒)。同時に呼ぶと、順番に読み上げ、前の読み上げを待つのは 10 秒まで | `text`(string、必須。**150 文字まで**。Josee TTS で、1 文字あたり約 0.2 秒かかる。長い文は、分けて呼ぶ) |
-| `launch_proximity_checker` | 近接センサーチェッカー(`ai.fd.thinklet.app.proximitychecker`)を起動する。固定のアプリだけで、任意のアプリは起動できない | なし |
+| `launch_app` | 設定ファイルの `launchApps` に書いたアプリだけを起動する。書かなければ、近接センサーチェッカーだけ([起動できるアプリの設定](#起動できるアプリの設定launchapps))。`launchApps` を空にすると、このツールは出ない | `app`(string、必須。`launchApps` の `name` のどれか) |
 
+- `launch_app` は「起動を要求しました」と返します。Android は、起動の要求を受け付けた時点で戻るため、画面が実際に出たかどうかは分かりません。
 - 音量の操作は「操作を送信しました」と返します。THINKLET SDK は、音量を変えられない状態でも例外を出さないためです。
 - `speak_text` は、Josee TTS が無く、端末の既定のエンジンも日本語に対応していないとき、インストールを促すエラーを返します。
 
@@ -154,6 +155,7 @@ adb shell am start -n ai.fd.thinklet.app.actuator/.MainActivity
 |---|---|
 | `authToken` | 接続に求めるトークン。16 文字以上、空白・制御文字・ASCII 以外は不可。キーごと省略すると、認証なし |
 | `allowedHosts` | Host として、追加で許可するホスト名(小文字の英数字、ハイフン、ドットだけ) |
+| `launchApps` | `launch_app` で起動を許すアプリ。書き方は [起動できるアプリの設定](#起動できるアプリの設定launchapps)。省略すると、近接センサーチェッカーだけ |
 
 - **ファイルが無い**: 認証なしで起動します。
 - **ファイルはあるが不正**(壊れた JSON、空のファイル、短い・空のトークン、`null` のトークン、**未知のキー(`authtoken` などの打ち間違い)**など): **サーバーを起動しません**。画面と logcat に理由が出ます。認証を意図した設定が壊れているときに、気づかず認証なしで公開しないためです。
@@ -168,6 +170,68 @@ USB でつないだ PC からだけ接続するなら、ネットワークに公
 adb forward tcp:9000 tcp:9000
 # 接続先: http://localhost:9000/mcp
 ```
+
+## 起動できるアプリの設定(`launchApps`)
+
+`launch_app` は、`actuator_config.json` の `launchApps` に書いたアプリだけを起動します。任意のパッケージを指定して起動することはできません。
+書き方は、THINKLET の Launcher の設定(`key_config`)の `action-param` に合わせています。
+
+```json
+{
+  "launchApps": [
+    {
+      "name": "sound-compass",
+      "description": "音の方向を表示するアプリ",
+      "action-param": {
+        "package-name": "ai.fd.thinklet.app.soundcompass",
+        "class-name": ".MainActivity",
+        "flags": ["FLAG_ACTIVITY_NEW_TASK", "FLAG_ACTIVITY_CLEAR_TASK"]
+      }
+    }
+  ]
+}
+```
+
+| キー | 説明 |
+|---|---|
+| `name` | **必須**。`launch_app` の `app` に指定する名前。小文字の英数字で始まり、英数字・ハイフン・アンダースコアで 32 文字まで。重複不可 |
+| `description` | 任意。MCP クライアントに見える説明(200 文字まで、改行不可) |
+| `action-param.package-name` | **必須**。起動するアプリのパッケージ名(ドットを含む) |
+| `action-param.class-name` | 任意。起動する画面のクラス名。完全修飾名か、先頭が `.` の相対名(`package-name` を前に付けて展開します)。省略すると、アプリの起動用の画面を使います |
+| `action-param.action-name` | 任意。Intent の action。`class-name` が必要です |
+| `action-param.extras` | 任意。16 件まで。`key-name`、`key-type`(`String` または `int`。省略は `String`)、`key-value`(`int` は、文字列でなく数値) |
+| `action-param.flags` | 任意。`FLAG_ACTIVITY_*` の 18 種(`FLAG_ACTIVITY_NEW_TASK`、`FLAG_ACTIVITY_CLEAR_TOP` など) |
+
+- **書かなければ既定**: 近接センサーチェッカー(`proximity-checker`)だけです。`"launchApps": []` と書くと、起動できるアプリはなくなり、`launch_app` ツールも出ません。
+- **不正なら起動しません**: 未知のキー(打ち間違い)、重複した `name`、使えない `flags` などは、サーバーを起動せず、画面と logcat に、項目の位置つきで理由を出します(例: `launchApps[1](name=sound-compass): action-param.flags[0] ...`)。
+- `FLAG_ACTIVITY_NEW_TASK` は、サービスから起動するために必須なので、書かなくても、常に付きます。
+- **反映には、アプリの再起動と、MCP クライアントの再接続が要ります**(設定は、起動時にだけ読みます。ツールの一覧は、接続のときに取得されます)。
+
+### `key_config` との違い
+
+`key_config` の `action-param` をほぼそのまま使えますが、次の点が違います。
+
+- `flags` は、`FLAG_ACTIVITY_*` の 18 種だけです。`key_config` の資料にある `FLAG_RECEIVER_*`、`FLAG_GRANT_*` などは、Activity の起動では別の意味になるため、不正にします。
+- `class-name` は省略できます(`key_config` の資料には、省略の記載がありません)。
+- `action-name` は、`class-name` と一緒に書きます。
+- 外側の枠(`key-name`、`key-event`、`key-action`)は要りません。`name` と `description` を足します。
+
+### 注意
+
+- **単に起動するだけなら、`class-name` を省いてください。** `class-name` を明示して `flags` を付けないと、すでに動いているアプリの画面が、呼ぶたびに積まれます(THINKLET LC01 で、SoundCompass を 4 回呼ぶと 4 つ積まれることを確認)。`class-name` を省くと、積まれませんでした。`class-name` が要るときは、`FLAG_ACTIVITY_SINGLE_TOP`(動いている画面を再利用)か、`FLAG_ACTIVITY_CLEAR_TOP`(毎回作り直し)を付けると、1 つのままでした。アプリによって挙動が違うことがあるので、使うアプリで確かめてください。
+- 相対名(`.MainActivity`)の展開は、`package-name` を前に付けるだけです。アプリの `namespace` と `applicationId` が違うときは、完全修飾名で書いてください。
+- **起動するだけで、録画などを始めるアプリ**(カメラのレコーダーなど)を許可すると、ネットワークから、無断で録画を始められる経路になります。設定や初期化に関わるアプリも、許可しないでください。許可するのは、必要なアプリだけにしてください。
+- 起動のエラーは、`launch_app` の結果に出ます。「起動できる画面が見つかりません」は、アプリが入っていないか、クラス名の間違いです。「起動を許可されていません」は、相手の画面が非公開(`exported` でない)かもしれません。
+
+### THINKLET アプリの例
+
+パッケージ名とクラス名は、THINKLET の `key_config` で使われているものです(アプリの版によって変わることがあるので、`class-name` を省くのが安全です)。
+
+| アプリ | `package-name` | `class-name` |
+|---|---|---|
+| SoundCompass | `ai.fd.thinklet.app.soundcompass` | `.MainActivity` |
+| Camera Recorder | `ai.fd.thinklet.app.camerarecorder` | `.MainActivity` |
+| Video Recorder | `com.example.fd.video.recorder` | `.MainActivity` |
 
 ## MCP クライアントからの接続
 
@@ -202,6 +266,7 @@ Transport に Streamable HTTP を選び、URL に `http://localhost:9000/mcp`(`a
 > thinklet-actuator-mcp で音量を上げて
 > thinklet-actuator-mcp で「こんにちは、世界」と発話させて
 > thinklet-actuator-mcp で近接センサーチェッカーを起動して
+> thinklet-actuator-mcp で、設定した sound-compass を起動して
 ```
 
 ### Claude Code のスラッシュコマンド
@@ -212,7 +277,7 @@ Transport に Streamable HTTP を選び、URL に `http://localhost:9000/mcp`(`a
 |---|---|
 | `/volume up`、`/volume down` | 音量の操作 |
 | `/speak こんにちは` | テキストの読み上げ |
-| `/launch-app proximity` | 近接センサーチェッカーの起動 |
+| `/launch-app proximity-checker` | `launch_app` で、設定したアプリの起動(`/launch-app` だけなら、起動できるアプリの一覧) |
 
 ## 開発
 
