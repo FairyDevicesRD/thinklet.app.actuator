@@ -160,7 +160,7 @@ adb shell am start -n ai.fd.thinklet.app.actuator/.MainActivity
 - 設定ファイルの置き場所(外部ストレージ)を確保できないときも、起動しません。
 - 平文の HTTP なので、トークンは、同じネットワーク上で盗聴される可能性があります。信頼できないネットワークでは、次の `adb forward` を使ってください。
 
-### `adb forward` で接続する(推奨)
+### `adb forward` で接続する
 
 USB でつないだ PC からだけ接続するなら、ネットワークに公開せずに済みます。
 
@@ -171,7 +171,7 @@ adb forward tcp:9000 tcp:9000
 
 ## MCP クライアントからの接続
 
-接続先は `http://<THINKLET 端末の IP アドレス>:9000/mcp` です(Streamable HTTP)。以前の `/sse`(SSE)は、廃止しました。
+接続先は `http://<THINKLET 端末の IP アドレス>:9000/mcp` です(Streamable HTTP)。
 
 ### Claude Code
 
