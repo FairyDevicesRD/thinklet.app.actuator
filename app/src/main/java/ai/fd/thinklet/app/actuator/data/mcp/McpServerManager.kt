@@ -119,6 +119,12 @@ constructor(
             )
         }
 
+        Log.i(
+            TAG,
+            "起動を許すアプリ: " +
+                config.launchApps.joinToString { "${it.name}(${it.packageName})" }.ifEmpty { "なし" },
+        )
+
         val engine =
             try {
                 launchMcpEngine(
@@ -132,6 +138,7 @@ constructor(
                             volumeDown = volumeDownUseCase,
                             speakText = speakTextUseCase,
                             launchApp = launchAppUseCase,
+                            launchApps = config.launchApps,
                             serverVersion = BuildConfig.VERSION_NAME,
                             logger = logger,
                         )

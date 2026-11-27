@@ -1,5 +1,6 @@
 package ai.fd.thinklet.app.actuator.data.mcp
 
+import ai.fd.thinklet.app.actuator.domain.model.DEFAULT_LAUNCH_APPS
 import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.volume.VolumeDownUseCase
@@ -59,6 +60,7 @@ class McpEngineLauncherTest {
             volumeDown = VolumeDownUseCase(fixture),
             speakText = SpeakTextUseCase(FakeTtsRepository()),
             launchApp = LaunchAppUseCase(FakeAppLauncherRepository()),
+            launchApps = DEFAULT_LAUNCH_APPS,
             serverVersion = "test",
             logger = NoopMcpLogger,
         )

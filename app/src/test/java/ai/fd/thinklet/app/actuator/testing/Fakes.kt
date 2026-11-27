@@ -1,5 +1,6 @@
 package ai.fd.thinklet.app.actuator.testing
 
+import ai.fd.thinklet.app.actuator.domain.model.LaunchApp
 import ai.fd.thinklet.app.actuator.domain.repository.AppLauncherRepository
 import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
 import ai.fd.thinklet.app.actuator.domain.repository.VolumeRepository
@@ -35,13 +36,13 @@ class FakeTtsRepository(private val result: Result<Unit> = Result.success(Unit))
     override fun release() = Unit
 }
 
-/** テスト用の偽のアプリ起動 Repository。起動を依頼されたパッケージ名を記録する */
+/** テスト用の偽のアプリ起動 Repository。起動を依頼された [LaunchApp] を記録する */
 class FakeAppLauncherRepository(private val result: Result<Unit> = Result.success(Unit)) :
     AppLauncherRepository {
-    val launched = mutableListOf<String>()
+    val launched = mutableListOf<LaunchApp>()
 
-    override suspend fun launchApp(packageName: String): Result<Unit> {
-        launched += packageName
+    override suspend fun launchApp(app: LaunchApp): Result<Unit> {
+        launched += app
         return result
     }
 }
