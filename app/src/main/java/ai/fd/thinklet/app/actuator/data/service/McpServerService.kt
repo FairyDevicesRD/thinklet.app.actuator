@@ -2,7 +2,9 @@ package ai.fd.thinklet.app.actuator.data.service
 
 import ai.fd.thinklet.app.actuator.R
 import ai.fd.thinklet.app.actuator.data.mcp.McpServerManager
+import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
 import ai.fd.thinklet.app.actuator.domain.repository.TtsRepository
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +16,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -30,8 +33,11 @@ class McpServerService : LifecycleService() {
 
     private val CHANNEL_ID = "McpServerServiceChannel"
 
+    private var statusJob: Job? = null
+
     companion object {
         private const val TAG = "McpServerService"
+        private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "ai.fd.thinklet.app.actuator.ACTION_STOP"
     }
 
@@ -54,8 +60,9 @@ class McpServerService : LifecycleService() {
             return START_NOT_STICKY
         }
 
-        startForeground(1, createNotification())
+        startForeground(NOTIFICATION_ID, createNotification(mcpServerManager.status.value))
         Log.i(TAG, "Foreground service started")
+        observeStatus()
 
         // MCPサーバー起動
         mcpServerManager.startServer()
@@ -63,7 +70,28 @@ class McpServerService : LifecycleService() {
         return START_STICKY
     }
 
-    private fun createNotification(): Notification {
+    /**
+     * サーバーの状態が変わるたびに、通知の文言を更新する(1 回だけ開始する)
+     *
+     * Android 13 以降で POST_NOTIFICATIONS
+     * が許可されていないと、更新は無視される(最初の通知は、フォアグラウンドサービスなので出る)。THINKLET(Android 8.1)では、権限は要らない。
+     */
+    @SuppressLint("NotificationPermission")
+    private fun observeStatus() {
+        if (statusJob != null) return
+        statusJob =
+            lifecycleScope.launch {
+                mcpServerManager.status.collect { status ->
+                    // 停止は、サービスの終了で通知ごと消えるので、更新しない(消えた通知を、出し直さないため)
+                    if (status != ServerStatus.Stopped) {
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIFICATION_ID, createNotification(status))
+                    }
+                }
+            }
+    }
+
+    private fun createNotification(status: ServerStatus): Notification {
         val stopIntent = Intent(this, McpServerService::class.java).apply { action = ACTION_STOP }
         val stopPendingIntent =
             PendingIntent.getService(
@@ -75,7 +103,11 @@ class McpServerService : LifecycleService() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("MCP Server")
-            .setContentText("サーバーがポート${McpServerManager.SERVER_PORT}で実行中です。")
+            .setContentText(notificationText(status, McpServerManager.SERVER_PORT))
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(notificationText(status, McpServerManager.SERVER_PORT))
+            )
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .addAction(R.drawable.ic_launcher_foreground, "停止", stopPendingIntent)
             .setOngoing(true)
@@ -104,6 +136,8 @@ class McpServerService : LifecycleService() {
 
     override fun onDestroy() {
         Log.i(TAG, "onDestroy() called, stopping MCP server")
+        statusJob?.cancel()
+        statusJob = null
         // 停止は非同期。完了は McpServerManager がログに出す
         mcpServerManager.stopServer()
         // Repository はサービスより長く生きるので、TTSエンジンはここで解放する(次の起動で再び初期化される)
