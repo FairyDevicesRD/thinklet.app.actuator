@@ -41,18 +41,6 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
 
-// kotlin-sdk 0.16.0 は kotlin-stdlib 2.4.21 を要求するが、Hilt 2.58(AGP 8 で使える最後の版)は
-// Kotlin 2.3 までのメタデータしか読めず、stdlib 2.4 の kotlin.Metadata を読んで失敗する。
-// SDK は languageVersion/apiVersion 2.2 でビルドされているため、stdlib は Kotlin のバージョンに固定する。
-// AGP 9 へ上げて Hilt 2.60 以降を使えるようになったら、この固定は外す。
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-stdlib") {
-            useVersion(libs.versions.kotlin.get())
-        }
-    }
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
