@@ -31,13 +31,16 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // McpServerService をフォアグラウンドで開始
-        val serviceIntent = Intent(this, McpServerService::class.java)
-        startForegroundService(serviceIntent)
-
         enableEdgeToEdge()
         setContent { ActuatorTheme { MainScreen() } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 画面が前面に出るたびに、サービスを開始する。
+        // 通知の「停止」で止めたあと、画面が残ったままでも、アプリを開き直せば、サーバーが再び起動する(onCreate だけでは起動しない)。
+        // 起動中・稼働中なら、サーバーは何もしない。起動に失敗した後は、設定を直して開き直せば、再び試す
+        startForegroundService(Intent(this, McpServerService::class.java))
     }
 }
 
