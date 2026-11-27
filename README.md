@@ -182,12 +182,12 @@ adb forward tcp:9000 tcp:9000
 {
   "launchApps": [
     {
-      "name": "sound-compass",
-      "description": "音の方向を表示するアプリ",
+      "name": "proximity-checker",
+      "description": "近接センサーの反応を確かめるアプリ",
       "action-param": {
-        "package-name": "ai.fd.thinklet.app.soundcompass",
+        "package-name": "ai.fd.thinklet.app.proximitychecker",
         "class-name": ".MainActivity",
-        "flags": ["FLAG_ACTIVITY_NEW_TASK", "FLAG_ACTIVITY_CLEAR_TASK"]
+        "flags": ["FLAG_ACTIVITY_NEW_TASK", "FLAG_ACTIVITY_CLEAR_TOP"]
       }
     }
   ]
@@ -205,7 +205,7 @@ adb forward tcp:9000 tcp:9000
 | `action-param.flags` | 任意。`FLAG_ACTIVITY_*` の 18 種(`FLAG_ACTIVITY_NEW_TASK`、`FLAG_ACTIVITY_CLEAR_TOP` など) |
 
 - **書かなければ既定**: 近接センサーチェッカー(`proximity-checker`)だけです。`"launchApps": []` と書くと、起動できるアプリはなくなり、`launch_app` ツールも出ません。
-- **不正なら起動しません**: 未知のキー(打ち間違い)、重複した `name`、使えない `flags` などは、サーバーを起動せず、画面と logcat に、項目の位置つきで理由を出します(例: `launchApps[1](name=sound-compass): action-param.flags[0] ...`)。
+- **不正なら起動しません**: 未知のキー(打ち間違い)、重複した `name`、使えない `flags` などは、サーバーを起動せず、画面と logcat に、項目の位置つきで理由を出します(例: `launchApps[1](name=proximity-checker): action-param.flags[0] ...`)。
 - `FLAG_ACTIVITY_NEW_TASK` は、サービスから起動するために必須なので、書かなくても、常に付きます。
 - **反映には、アプリの再起動と、MCP クライアントの再接続が要ります**(設定は、起動時にだけ読みます。ツールの一覧は、接続のときに取得されます)。
 
@@ -220,20 +220,22 @@ adb forward tcp:9000 tcp:9000
 
 ### 注意
 
-- **単に起動するだけなら、`class-name` を省いてください。** `class-name` を明示して `flags` を付けないと、すでに動いているアプリの画面が、呼ぶたびに積まれます(THINKLET LC01 で、SoundCompass を 4 回呼ぶと 4 つ積まれることを確認)。`class-name` を省くと、積まれませんでした。`class-name` が要るときは、`FLAG_ACTIVITY_SINGLE_TOP`(動いている画面を再利用)か、`FLAG_ACTIVITY_CLEAR_TOP`(毎回作り直し)を付けると、1 つのままでした。アプリによって挙動が違うことがあるので、使うアプリで確かめてください。
+- **`flags` を付けないと、すでに動いているアプリの画面が、呼ぶたびに積まれることがあります。** THINKLET LC01 で、近接センサーチェッカーを 4 回呼ぶと、`class-name` の有無にかかわらず、画面が 4 つ積まれました(別のアプリでは、`class-name` を省くと積まれないものもあり、アプリによって挙動が違います)。`FLAG_ACTIVITY_SINGLE_TOP`(動いている画面を再利用)か、`FLAG_ACTIVITY_CLEAR_TOP`(毎回作り直し)を付けると、1 つのままでした。使うアプリで確かめてください。
 - 相対名(`.MainActivity`)の展開は、`package-name` を前に付けるだけです。アプリの `namespace` と `applicationId` が違うときは、完全修飾名で書いてください。
 - **起動するだけで、録画などを始めるアプリ**(カメラのレコーダーなど)を許可すると、ネットワークから、無断で録画を始められる経路になります。設定や初期化に関わるアプリも、許可しないでください。許可するのは、必要なアプリだけにしてください。
 - 起動のエラーは、`launch_app` の結果に出ます。「起動できる画面が見つかりません」は、アプリが入っていないか、クラス名の間違いです。「起動を許可されていません」は、相手の画面が非公開(`exported` でない)かもしれません。
 
 ### THINKLET アプリの例
 
-パッケージ名とクラス名は、THINKLET の `key_config` で使われているものです(アプリのバージョンによって変わることがあるので、`class-name` を省くのが安全です)。
+公開されているアプリ(いずれも MIT ライセンス)の例です。パッケージ名とクラス名は、各リポジトリの `AndroidManifest.xml` と `build.gradle.kts` で確認しました(アプリの更新で、変わる可能性があります)。
 
-| アプリ | `package-name` | `class-name` |
-|---|---|---|
-| SoundCompass | `ai.fd.thinklet.app.soundcompass` | `.MainActivity` |
-| Camera Recorder | `ai.fd.thinklet.app.camerarecorder` | `.MainActivity` |
-| Video Recorder | `com.example.fd.video.recorder` | `.MainActivity` |
+| アプリ | リポジトリ | `package-name` | `class-name` |
+|---|---|---|---|
+| 近接センサーチェッカー | [thinklet.app.proximity-checker](https://github.com/FairyDevicesRD/thinklet.app.proximity-checker) | `ai.fd.thinklet.app.proximitychecker` | `.MainActivity` |
+| Video Recorder | [thinklet.video.recorder](https://github.com/FairyDevicesRD/thinklet.video.recorder) | `com.example.fd.video.recorder` | `.MainActivity` |
+| squid.run | [thinklet.squid.run](https://github.com/FairyDevicesRD/thinklet.squid.run) | `ai.fd.thinklet.app.squid.run` | `.MainActivity` |
+
+録画や配信のアプリ(Video Recorder、squid.run)を許可するときは、起動しただけで、録画や配信が始まるかを確認し、上の注意を読んでください。
 
 ## MCP クライアントからの接続
 
@@ -268,7 +270,7 @@ Transport に Streamable HTTP を選び、URL に `http://localhost:9000/mcp`(`a
 > thinklet-actuator-mcp で音量を上げて
 > thinklet-actuator-mcp で「こんにちは、世界」と発話させて
 > thinklet-actuator-mcp で近接センサーチェッカーを起動して
-> thinklet-actuator-mcp で、設定した sound-compass を起動して
+> thinklet-actuator-mcp で、設定した proximity-checker を起動して
 ```
 
 ### Claude Code のスラッシュコマンド
