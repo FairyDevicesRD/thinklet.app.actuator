@@ -5,6 +5,7 @@ import ai.fd.thinklet.app.actuator.domain.model.ActuatorConfig
 import ai.fd.thinklet.app.actuator.domain.model.ConfigLoadResult
 import ai.fd.thinklet.app.actuator.domain.model.ServerStatus
 import ai.fd.thinklet.app.actuator.domain.repository.ConfigRepository
+import ai.fd.thinklet.app.actuator.domain.repository.NetworkAddressRepository
 import ai.fd.thinklet.app.actuator.domain.repository.ServerStatusRepository
 import ai.fd.thinklet.app.actuator.domain.usecase.app.LaunchAppUseCase
 import ai.fd.thinklet.app.actuator.domain.usecase.tts.SpeakTextUseCase
@@ -37,6 +38,7 @@ constructor(
     private val speakTextUseCase: SpeakTextUseCase,
     private val launchAppUseCase: LaunchAppUseCase,
     private val configRepository: ConfigRepository,
+    private val networkAddressRepository: NetworkAddressRepository,
 ) : ServerStatusRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logger = AndroidMcpLogger()
@@ -170,6 +172,12 @@ constructor(
                 TAG,
                 "listening on port $SERVER_PORT, path $MCP_PATH, auth=${if (access.authToken != null) "on" else "off"}",
             )
+            // 画面のない運用でも、接続先が分かるように、URL を出す
+            val urls =
+                networkAddressRepository.localAddresses().joinToString {
+                    "http://${it.address}:$SERVER_PORT$MCP_PATH(${it.interfaceName})"
+                }
+            Log.i(TAG, "接続先: ${urls.ifEmpty { "IP アドレスを取得できません" }}")
         } else {
             engine.stopSuspend(1000, 2000)
         }

@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,8 +25,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
+
+private const val IP_REFRESH_INTERVAL_MS = 5_000L
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -48,9 +55,21 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // 画面が表示されている間、IP アドレスを定期的に取得し直す(DHCP や Wi-Fi の切り替えに追従するため)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.refreshAddresses()
+                delay(IP_REFRESH_INTERVAL_MS)
+            }
+        }
+    }
+
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         ServerInfo(
             ipAddress = uiState.ipAddress,
+            otherAddresses = uiState.otherAddresses,
             port = uiState.port,
             serverStatus = uiState.serverStatus,
             modifier = Modifier.padding(innerPadding),
@@ -64,6 +83,7 @@ fun ServerInfo(
     port: Int,
     serverStatus: ServerStatus,
     modifier: Modifier = Modifier,
+    otherAddresses: List<String> = emptyList(),
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -135,6 +155,13 @@ fun ServerInfo(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 16.dp),
         )
+        otherAddresses.forEach {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Text(
             text = "Port: $port",
             style = MaterialTheme.typography.bodyMedium,
