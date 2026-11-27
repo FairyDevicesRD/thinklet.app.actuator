@@ -49,9 +49,9 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 THINKLET SDK は GitHub Packages で配布されています。取得には、`read:packages` のスコープを持つ **personal access token (classic)** が必要です
 (fine-grained token は GitHub Packages でサポートされていません)。
 発行の手順は、[GitHub のドキュメント](https://docs.github.com/ja/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic)、
-および [THINKLET 開発者向けドキュメント](https://fairydevicesrd.github.io/thinklet.app.developer/) を参照してください。
+および [THINKLET 開発者向けドキュメント](https://fairydevicesrd.github.io/thinklet.app.developer/docs/startGuide/buildMultiMic#thinklet-app-sdk-%E3%81%AE%E5%B0%8E%E5%85%A5) を参照してください。
 
-`github.properties.sample` を `github.properties` にコピーして、値を埋めます(`github.properties` は `.gitignore` 済みです)。
+`github.properties.sample` を `github.properties` にコピーして、値を埋めます。
 
 ```properties
 username=あなたの GitHub のユーザー名
