@@ -31,7 +31,7 @@ constructor(
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
-        refreshAddresses()
+        viewModelScope.launch { refreshAddresses() }
         // サーバーの状態を監視して、画面に反映する
         viewModelScope.launch {
             observeServerStatus().collect { status ->
@@ -43,17 +43,15 @@ constructor(
     /**
      * IP アドレスを取得し直す
      *
-     * DHCP や、Wi-Fi の切り替えで変わるので、画面が表示されている間、繰り返し呼ぶ。
+     * DHCP や、Wi-Fi の切り替えで変わるので、画面が表示されている間、繰り返し呼ぶ。 呼び出し元のコルーチンで実行するので、画面が非表示になれば、取得もキャンセルされる。
      */
-    fun refreshAddresses() {
-        viewModelScope.launch {
-            val addresses = withContext(Dispatchers.IO) { getLocalAddresses() }
-            _uiState.update { state ->
-                state.copy(
-                    ipAddress = addresses.firstOrNull()?.address ?: "Unknown",
-                    otherAddresses = addresses.drop(1).map { "${it.interfaceName}: ${it.address}" },
-                )
-            }
+    suspend fun refreshAddresses() {
+        val addresses = withContext(Dispatchers.IO) { getLocalAddresses() }
+        _uiState.update { state ->
+            state.copy(
+                ipAddress = addresses.firstOrNull()?.address ?: "Unknown",
+                otherAddresses = addresses.drop(1).map { "${it.interfaceName}: ${it.address}" },
+            )
         }
     }
 }
