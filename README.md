@@ -40,7 +40,7 @@ Claude Code などの MCP クライアントから、ネットワーク経由で
 
 ### 前提
 
-- Android Studio(Android Gradle Plugin 8.13 に対応した版)、JDK 17 以上、Android SDK 36
+- Android Studio Rabbit 2(2026.2.2)以降(Android Gradle Plugin 9.5 に対応した版)、JDK 17 以上、Android SDK 36(Build Tools 36.0.0)。Gradle は wrapper が取得します
 - **GitHub アカウントと、personal access token (classic)**: THINKLET SDK を GitHub Packages から取得するために必要です
 - 端末に **Josee TTS**(読み上げを使う場合)
 
@@ -75,9 +75,8 @@ token=発行したトークン
 ```
 
 > [!NOTE]
-> ビルドの組み合わせ(Kotlin 2.3.21、Hilt 2.58、KSP 2.3.12、AGP 8.13.2)には理由があります。
-> MCP Kotlin SDK 0.16.0 が要求する Kotlin 標準ライブラリ(2.4)を、Hilt 2.58 が読めないため、標準ライブラリを Kotlin のバージョンに固定しています(`app/build.gradle.kts`)。
-> Hilt 2.59 以降は AGP 9 が必須です。AGP 9 へ移行したら、この固定は外せます。
+> ビルドの組み合わせ(AGP 9.5.3、Gradle 9.6.0、Kotlin 2.4.21、Hilt 2.60.1、KSP 2.3.12)で、動作を確認しています。
+> 版は `gradle/libs.versions.toml` にあります。MCP Kotlin SDK 0.16.0 が Kotlin 標準ライブラリ 2.4 を要求するため、Kotlin 2.4 を使っています。Hilt 2.59 以降は AGP 9 が必須です。
 
 ### 3. Josee TTS のインストール(読み上げを使う場合)
 
