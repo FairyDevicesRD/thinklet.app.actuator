@@ -1,6 +1,6 @@
 ---
 description: Launch THINKLET apps using actuator-mcp
-allowed-tools: mcp__*
+allowed-tools: mcp__thinklet-actuator-mcp__*
 ---
 
 # App Launch Command
