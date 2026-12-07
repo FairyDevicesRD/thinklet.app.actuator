@@ -1,6 +1,6 @@
 ---
 description: Use THINKLET TTS to speak text using actuator-mcp
-allowed-tools: mcp__*
+allowed-tools: mcp__thinklet-actuator-mcp__*
 ---
 
 # Text-to-Speech Command

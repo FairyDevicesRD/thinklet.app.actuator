@@ -1,6 +1,6 @@
 ---
 description: Control THINKLET device volume using actuator-mcp
-allowed-tools: mcp__*
+allowed-tools: mcp__thinklet-actuator-mcp__*
 ---
 
 # Volume Control Command
