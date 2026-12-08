@@ -273,11 +273,11 @@ Transport に Streamable HTTP を選び、URL に `http://localhost:9000/mcp`(`a
 > thinklet-actuator-mcp で、設定した proximity-checker を起動して
 ```
 
-### Claude Code のスラッシュコマンド
+### Claude Code のスキル
 
-`.claude/commands/` に、機能別のコマンドを置いています(MCP サーバーが `thinklet-actuator-mcp` という名前で登録されている前提です)。
+`.claude/skills/` に、機能別のスキルを置いています(`/volume` のように、スラッシュで呼び出せます。MCP サーバーが `thinklet-actuator-mcp` という名前で登録されている前提です)。
 
-| コマンド | 内容 |
+| スキル | 内容 |
 |---|---|
 | `/volume up`、`/volume down` | 音量の操作 |
 | `/speak こんにちは` | テキストの読み上げ |
